@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/../vendor/autoload.php';
+Flight::set('flight.views.path', __DIR__ . '/../app/views');
 
 // Connexion à la base SQLite (créée par database/init.php)
 Flight::register('db', 'PDO', ['sqlite:' . __DIR__ . '/../database/cmjn.db'], function (PDO $db) {
@@ -21,5 +22,5 @@ Flight::route('/db-test', function () {
     $nb = Flight::db()->query('SELECT COUNT(*) FROM clients')->fetchColumn();
     echo "Clients en base : $nb";
 });
-
+require __DIR__ . '/../app/clients.php';
 Flight::start();
