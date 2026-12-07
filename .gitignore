@@ -1,2 +1,5 @@
 /vendor/
 /CMJN/vendor/
+database/cmjn.db
+vendor/
+*.db
