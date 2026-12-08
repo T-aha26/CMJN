@@ -307,6 +307,17 @@ Flight::route('GET /commandes', function () {
     $where    = 'o.deleted_at IS NULL' . ($voitTout ? '' : ' AND o.user_id = :uid');
     $params   = $voitTout ? [] : [':uid' => (int) utilisateurCourant()['id']];
 
+    $colonnes = [
+        'numero'   => 'o.id',
+        'client'   => 'c.name',
+        'echeance' => 'o.due_date',
+        'statut'   => 'o.status',
+        'total'    => 'o.total',
+    ];
+    $triDemande = Flight::request()->query['tri'] ?? '';
+    $tri = (is_string($triDemande) && isset($colonnes[$triDemande])) ? $triDemande : 'numero';
+    $sens = (Flight::request()->query['sens'] ?? '') === 'asc' ? 'asc' : 'desc';
+
     $stmt = $db->prepare("SELECT COUNT(*) FROM commandes o WHERE $where");
     $stmt->execute($params);
     $total = (int) $stmt->fetchColumn();
@@ -318,7 +329,7 @@ Flight::route('GET /commandes', function () {
          JOIN clients c ON c.id = o.customer_id
          JOIN utilisateurs u ON u.id = o.user_id
          WHERE $where
-         ORDER BY o.created_at DESC, o.id DESC
+         ORDER BY {$colonnes[$tri]} " . strtoupper($sens) . ", o.id DESC
          LIMIT :limit OFFSET :offset"
     );
     foreach ($params as $cle => $valeur) {
@@ -333,6 +344,8 @@ Flight::route('GET /commandes', function () {
         'voitTout'  => $voitTout,
         'page'      => $page,
         'pages'     => $pages,
+        'tri'       => $tri,
+        'sens'      => $sens,
     ], 'content');
     Flight::render('layout', ['title' => 'Commandes']);
 })->addMiddleware($connecteCmd);
