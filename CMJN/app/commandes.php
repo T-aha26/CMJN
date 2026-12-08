@@ -307,6 +307,15 @@ Flight::route('GET /commandes', function () {
     $where    = 'o.deleted_at IS NULL' . ($voitTout ? '' : ' AND o.user_id = :uid');
     $params   = $voitTout ? [] : [':uid' => (int) utilisateurCourant()['id']];
 
+        // Recherche : nom du client ou numéro de commande
+    $q = Flight::request()->query['q'] ?? '';
+    $q = is_string($q) ? trim(mb_substr($q, 0, 100)) : '';
+    if ($q !== '') {
+        $where .= " AND (c.name LIKE :q ESCAPE '\\' OR CAST(o.id AS TEXT) = :numero)";
+        $params[':q']      = '%' . addcslashes($q, '%_\\') . '%';
+        $params[':numero'] = $q;
+    }
+
     $colonnes = [
         'numero'   => 'o.id',
         'client'   => 'c.name',
@@ -318,8 +327,7 @@ Flight::route('GET /commandes', function () {
     $tri = (is_string($triDemande) && isset($colonnes[$triDemande])) ? $triDemande : 'numero';
     $sens = (Flight::request()->query['sens'] ?? '') === 'asc' ? 'asc' : 'desc';
 
-    $stmt = $db->prepare("SELECT COUNT(*) FROM commandes o WHERE $where");
-    $stmt->execute($params);
+   $stmt = $db->prepare("SELECT COUNT(*) FROM commandes o JOIN clients c ON c.id = o.customer_id WHERE $where"); $stmt = $db->prepare("SELECT COUNT(*) FROM commandes o JOIN clients c ON c.id = o.customer_id WHERE $where");
     $total = (int) $stmt->fetchColumn();
     [$page, $pages, $offset] = paginer($total, $parPage);
 
@@ -333,7 +341,7 @@ Flight::route('GET /commandes', function () {
          LIMIT :limit OFFSET :offset"
     );
     foreach ($params as $cle => $valeur) {
-        $stmt->bindValue($cle, $valeur, PDO::PARAM_INT);
+        $stmt->bindValue($cle, $valeur, is_int($valeur) ? PDO::PARAM_INT : PDO::PARAM_STR);
     }
     $stmt->bindValue(':limit', $parPage, PDO::PARAM_INT);
     $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
@@ -346,6 +354,7 @@ Flight::route('GET /commandes', function () {
         'pages'     => $pages,
         'tri'       => $tri,
         'sens'      => $sens,
+        'q'         => $q,
     ], 'content');
     Flight::render('layout', ['title' => 'Commandes']);
 })->addMiddleware($connecteCmd);

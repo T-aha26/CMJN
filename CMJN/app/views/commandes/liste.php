@@ -1,15 +1,24 @@
 <h1>Commandes</h1>
 
 <p><a href="/commandes/nouveau">Nouvelle commande</a></p>
+<form method="get" action="/commandes" role="search">
+    <input type="hidden" name="tri" value="<?= e($tri) ?>">
+    <input type="hidden" name="sens" value="<?= e($sens) ?>">
+    <label>Recherche
+        <input type="search" id="recherche" name="q" value="<?= e($q) ?>" maxlength="100" placeholder="Client ou n° de commande">
+    </label>
+    <button type="submit">Rechercher</button>
+    <?php if ($q !== ''): ?><a href="/commandes">Réinitialiser</a><?php endif; ?>
+</form>
 
 <?php
 // Génère un en-tête de colonne cliquable : un clic trie, un second clic inverse le sens
-$enTete = function (string $cle, string $libelle) use ($tri, $sens): string {
+$enTete = function (string $cle, string $libelle) use ($tri, $sens, $q): string {
     $actif   = ($tri === $cle);
     $suivant = ($actif && $sens === 'asc') ? 'desc' : 'asc';
     $fleche  = $actif ? ($sens === 'asc' ? ' ▲' : ' ▼') : '';
     $aria    = $actif ? ($sens === 'asc' ? 'ascending' : 'descending') : 'none';
-    return '<th aria-sort="' . $aria . '"><a href="/commandes?tri=' . $cle . '&amp;sens=' . $suivant . '">'
+    return '<th aria-sort="' . $aria . '"><a href="/commandes?tri=' . $cle . '&amp;sens=' . $suivant . '&amp;q=' . urlencode($q) . '">'
          . e($libelle) . $fleche . '</a></th>';
 };
 ?>
@@ -55,3 +64,17 @@ $enTete = function (string $cle, string $libelle) use ($tri, $sens): string {
         <?php endif; ?>
     </nav>
 <?php endif; ?>
+<script>
+(function () {
+    var champ = document.getElementById('recherche');
+    var minuteur;
+    if (champ.value !== '') {
+        champ.focus();
+        champ.setSelectionRange(champ.value.length, champ.value.length);
+    }
+    champ.addEventListener('input', function () {
+        clearTimeout(minuteur);
+        minuteur = setTimeout(function () { champ.form.submit(); }, 400);
+    });
+})();
+</script>
