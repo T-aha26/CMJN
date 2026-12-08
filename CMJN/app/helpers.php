@@ -23,3 +23,18 @@ function page403(): void
     Flight::render('layout', ['title' => 'Accès refusé']);
     Flight::halt(403, ob_get_clean());
 }
+
+// Montant en ariary : 25000 devient « 25 000 »
+function ar(int $montant): string
+{
+    return number_format($montant, 0, ',', ' ');
+}
+
+// Calcule la page courante, le nombre de pages et le décalage SQL
+function paginer(int $total, int $parPage): array
+{
+    $pages = max(1, (int) ceil($total / $parPage));
+    $page  = (int) (Flight::request()->query['page'] ?? 1);
+    $page  = min(max(1, $page), $pages);
+    return [$page, $pages, ($page - 1) * $parPage];
+}

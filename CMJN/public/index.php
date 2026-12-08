@@ -28,5 +28,6 @@ Flight::route('GET /', function () {
 
 require __DIR__ . '/../app/auth.php';
 require __DIR__ . '/../app/clients.php';
+require __DIR__ . '/../app/produits.php';
 
 Flight::start();
