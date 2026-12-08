@@ -2,6 +2,9 @@
 
 const TYPES_CLIENT = ['particulier', 'etudiant', 'entreprise'];
 
+$connecte     = exigerConnexion();
+$gestionnaire = exigerRole('gestionnaire', 'admin');
+
 // ---------- Fonctions utilitaires ----------
 
 function trouverClient(int $id): ?array
@@ -90,14 +93,14 @@ Flight::route('GET /clients', function () {
         'pages'   => $pages,
     ], 'content');
     Flight::render('layout', ['title' => 'Clients']);
-});
+})->addMiddleware($connecte);
 
 // ---------- Création (fonction 5) ----------
 
 Flight::route('GET /clients/nouveau', function () {
     $vide = ['name' => '', 'type' => 'particulier', 'phone' => '', 'email' => '', 'address' => ''];
     pageFormulaire('Nouveau client', '/clients', $vide, []);
-});
+})->addMiddleware($connecte);
 
 Flight::route('POST /clients', function () {
     [$data, $erreurs] = validerClient(Flight::request()->data->getData());
@@ -116,7 +119,7 @@ Flight::route('POST /clients', function () {
 
     $_SESSION['flash'] = 'Client créé avec succès.';
     Flight::redirect('/clients/' . $id);   // Post/Redirect/Get : évite le double envoi
-});
+})->addMiddleware($connecte);
 
 // ---------- Détail (fonctions 3 et 4) ----------
 
@@ -141,7 +144,7 @@ Flight::route('GET /clients/@id:[0-9]+', function (string $id) {
         'commandes' => $stmt->fetchAll(),
     ], 'content');
     Flight::render('layout', ['title' => $client['name']]);
-});
+})->addMiddleware($connecte);
 
 // ---------- Modification (fonction 6) ----------
 
@@ -152,7 +155,7 @@ Flight::route('GET /clients/@id:[0-9]+/modifier', function (string $id) {
         return;
     }
     pageFormulaire('Modifier le client', "/clients/$id/modifier", $client, []);
-});
+})->addMiddleware($connecte);
 
 Flight::route('POST /clients/@id:[0-9]+/modifier', function (string $id) {
     if (!trouverClient((int) $id)) {
@@ -175,9 +178,9 @@ Flight::route('POST /clients/@id:[0-9]+/modifier', function (string $id) {
 
     $_SESSION['flash'] = 'Client modifié avec succès.';
     Flight::redirect("/clients/$id");
-});
+})->addMiddleware($connecte);
 
-// ---------- Suppression avec confirmation (fonction 7) ----------
+// ---------- Suppression avec confirmation (fonction 7) : gestionnaire et admin ----------
 
 Flight::route('GET /clients/@id:[0-9]+/supprimer', function (string $id) {
     $client = trouverClient((int) $id);
@@ -187,7 +190,7 @@ Flight::route('GET /clients/@id:[0-9]+/supprimer', function (string $id) {
     }
     Flight::render('clients/supprimer', ['client' => $client], 'content');
     Flight::render('layout', ['title' => 'Supprimer le client']);
-});
+})->addMiddleware($gestionnaire);
 
 Flight::route('POST /clients/@id:[0-9]+/supprimer', function (string $id) {
     if (!trouverClient((int) $id)) {
@@ -201,4 +204,4 @@ Flight::route('POST /clients/@id:[0-9]+/supprimer', function (string $id) {
 
     $_SESSION['flash'] = 'Client supprimé.';
     Flight::redirect('/clients');
-});
+})->addMiddleware($gestionnaire);

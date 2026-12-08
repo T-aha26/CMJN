@@ -6,7 +6,20 @@
     <title><?= e($title ?? 'CMJN') ?></title>
 </head>
 <body>
-    <nav><a href="/clients">Clients</a></nav>
+    <?php $u = utilisateurCourant(); ?>
+    <nav>
+        <a href="/">CMJN</a>
+        <?php if ($u): ?>
+            <a href="/clients">Clients</a>
+            <span><?= e($u['name']) ?> (<?= e($u['role']) ?>)</span>
+            <form method="post" action="/deconnexion" style="display:inline">
+                <button type="submit">Déconnexion</button>
+            </form>
+        <?php else: ?>
+            <a href="/connexion">Connexion</a>
+            <a href="/inscription">Inscription</a>
+        <?php endif; ?>
+    </nav>
 
     <?php if (!empty($_SESSION['flash'])): ?>
         <p role="status"><?= e($_SESSION['flash']) ?></p>

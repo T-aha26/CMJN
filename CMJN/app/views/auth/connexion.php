@@ -1,0 +1,20 @@
+<h1>Connexion</h1>
+
+<?php if (!empty($erreurs['general'])): ?>
+    <div role="alert"><p><?= e($erreurs['general']) ?></p></div>
+<?php endif; ?>
+
+<form method="post" action="/connexion">
+    <p>
+        <label for="email">E-mail</label><br>
+        <input id="email" name="email" type="email" required autocomplete="username"
+               value="<?= e($valeurs['email']) ?>">
+    </p>
+    <p>
+        <label for="password">Mot de passe</label><br>
+        <input id="password" name="password" type="password" required autocomplete="current-password">
+    </p>
+    <p><button type="submit">Se connecter</button></p>
+</form>
+
+<p>Pas encore de compte ? <a href="/inscription">S'inscrire</a></p>

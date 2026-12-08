@@ -2,6 +2,13 @@
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../app/helpers.php';
 
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path'     => '/',
+    'httponly' => true,   // cookie inaccessible au JavaScript
+    'samesite' => 'Lax',  // pas envoyé lors d'un POST venant d'un autre site
+    // 'secure' => true,  // à activer quand le site sera en HTTPS
+]);
 session_start();
 
 Flight::set('flight.views.path', __DIR__ . '/../app/views');
@@ -12,22 +19,14 @@ Flight::register('db', 'PDO', ['sqlite:' . __DIR__ . '/../database/cmjn.db'], fu
     $db->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
 });
 
-// Toute adresse inconnue affiche notre page 404
 Flight::map('notFound', 'page404');
 
-Flight::route('/', function () {
-    echo 'Hello CMJN';
+Flight::route('GET /', function () {
+    Flight::render('accueil', [], 'content');
+    Flight::render('layout', ['title' => 'Accueil']);
 });
 
-Flight::route('/hello/@name', function (string $name) {
-    echo 'Hello ' . htmlspecialchars($name);
-});
-
-Flight::route('/db-test', function () {
-    $nb = Flight::db()->query('SELECT COUNT(*) FROM clients')->fetchColumn();
-    echo "Clients en base : $nb";
-});
-
+require __DIR__ . '/../app/auth.php';
 require __DIR__ . '/../app/clients.php';
 
 Flight::start();

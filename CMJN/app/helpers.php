@@ -14,3 +14,12 @@ function page404(): void
     Flight::render('layout', ['title' => 'Page introuvable']);
     Flight::halt(404, ob_get_clean());
 }
+
+// Affiche la page « accès refusé » avec le vrai code HTTP 403
+function page403(): void
+{
+    Flight::render('erreurs/403', [], 'content');
+    ob_start();
+    Flight::render('layout', ['title' => 'Accès refusé']);
+    Flight::halt(403, ob_get_clean());
+}

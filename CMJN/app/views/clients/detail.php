@@ -8,9 +8,11 @@
 </dl>
 
 <p>
-    <a href="/clients/<?= (int) $client['id'] ?>/modifier">Modifier</a> |
-    <a href="/clients/<?= (int) $client['id'] ?>/supprimer">Supprimer</a> |
-    <a href="/clients">Retour à la liste</a>
+    <a href="/clients/<?= (int) $client['id'] ?>/modifier">Modifier</a>
+    <?php if (aRole('gestionnaire', 'admin')): ?>
+        | <a href="/clients/<?= (int) $client['id'] ?>/supprimer">Supprimer</a>
+    <?php endif; ?>
+    | <a href="/clients">Retour à la liste</a>
 </p>
 
 <h2>Commandes</h2>
