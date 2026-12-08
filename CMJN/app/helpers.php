@@ -38,3 +38,13 @@ function paginer(int $total, int $parPage): array
     $page  = min(max(1, $page), $pages);
     return [$page, $pages, ($page - 1) * $parPage];
 }
+
+// Date ISO (2026-12-10) en format lisible (10/12/2026)
+function dateFr(?string $iso): string
+{
+    if (!$iso) {
+        return '—';
+    }
+    $d = DateTime::createFromFormat('Y-m-d', substr($iso, 0, 10));
+    return $d ? $d->format('d/m/Y') : '—';
+}

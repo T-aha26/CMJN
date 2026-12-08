@@ -2,6 +2,8 @@
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../app/helpers.php';
 
+date_default_timezone_set('Indian/Antananarivo');
+
 session_set_cookie_params([
     'lifetime' => 0,
     'path'     => '/',
@@ -29,5 +31,6 @@ Flight::route('GET /', function () {
 require __DIR__ . '/../app/auth.php';
 require __DIR__ . '/../app/clients.php';
 require __DIR__ . '/../app/produits.php';
+require __DIR__ . '/../app/commandes.php';
 
 Flight::start();

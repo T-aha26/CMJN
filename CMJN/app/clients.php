@@ -129,15 +129,27 @@ Flight::route('GET /clients/@id:[0-9]+', function (string $id) {
         page404();
         return;
     }
-
+         // Un utilisateur ne voit que ses propres commandes de ce client
+    $voitTout = aRole('gestionnaire', 'admin');
+    $sql = 'SELECT id, status, due_date, total
+            FROM commandes
+            WHERE customer_id = :id AND deleted_at IS NULL'
+         . ($voitTout ? '' : ' AND user_id = :uid')
+         . ' ORDER BY created_at DESC';
+    $params = [':id' => $client['id']];
+    if (!$voitTout) {
+        $params[':uid'] = (int) utilisateurCourant()['id'];
+    }
+    $stmt = Flight::db()->prepare($sql);
+    $stmt->execute($params);
     // Une seule requête pour toutes les commandes du client (pas de N+1)
-    $stmt = Flight::db()->prepare(
-        'SELECT id, status, due_date, total
-         FROM commandes
-         WHERE customer_id = :id AND deleted_at IS NULL
-         ORDER BY created_at DESC'
-    );
-    $stmt->execute([':id' => $client['id']]);
+    // $stmt = Flight::db()->prepare(
+    //     'SELECT id, status, due_date, total
+    //      FROM commandes
+    //      WHERE customer_id = :id AND deleted_at IS NULL
+    //      ORDER BY created_at DESC'
+    // );
+    // $stmt->execute([':id' => $client['id']]);
 
     Flight::render('clients/detail', [
         'client'    => $client,

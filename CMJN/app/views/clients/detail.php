@@ -16,6 +16,7 @@
 </p>
 
 <h2>Commandes</h2>
+<p><a href="/commandes/nouveau?client=<?= (int) $client['id'] ?>">Nouvelle commande pour ce client</a></p>
 <?php if (empty($commandes)): ?>
     <p>Aucune commande pour ce client.</p>
 <?php else: ?>
@@ -26,10 +27,10 @@
         <tbody>
         <?php foreach ($commandes as $c): ?>
             <tr>
-                <td><?= (int) $c['id'] ?></td>
-                <td><?= e($c['status']) ?></td>
-                <td><?= e($c['due_date']) ?></td>
-                <td><?= (int) $c['total'] ?></td>
+                <td><a href="/commandes/<?= (int) $c['id'] ?>">N° <?= (int) $c['id'] ?></a></td>
+                <td><?= e(libelleStatut($c['status'])) ?></td>
+                <td><?= e(dateFr($c['due_date'])) ?></td>
+                <td><?= ar((int) $c['total']) ?></td>
             </tr>
         <?php endforeach; ?>
         </tbody>

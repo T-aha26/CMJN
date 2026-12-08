@@ -1,0 +1,458 @@
+<?php
+
+const STATUTS_COMMANDE = [
+    'brouillon'     => 'Brouillon',
+    'en_attente'    => 'En attente',
+    'en_production' => 'En production',
+    'prete'         => 'Prête',
+    'livree'        => 'Livrée',
+    'annulee'       => 'Annulée',
+];
+const TRANSITIONS_COMMANDE = [
+    'brouillon'     => ['en_attente'],
+    'en_attente'    => ['en_production'],
+    'en_production' => ['prete'],
+    'prete'         => ['livree'],
+    'livree'        => [],
+    'annulee'       => [],
+];
+const STATUTS_MODIFIABLES = ['brouillon', 'en_attente'];
+const STATUTS_ANNULABLES  = ['brouillon', 'en_attente', 'en_production', 'prete'];
+const LIGNES_MAX          = 50;
+
+$connecteCmd = exigerConnexion();
+$gestionCmd  = exigerRole('gestionnaire', 'admin');
+
+// ---------- Fonctions utilitaires ----------
+
+function libelleStatut(string $statut): string
+{
+    return STATUTS_COMMANDE[$statut] ?? $statut;
+}
+
+// En retard = échéance dépassée et commande ni livrée ni annulée
+function estEnRetard(array $commande): bool
+{
+    return !in_array($commande['status'], ['livree', 'annulee'], true)
+        && !empty($commande['due_date'])
+        && $commande['due_date'] < date('Y-m-d');
+}
+
+// 200.0 devient « 200 », 1.5 devient « 1,5 »
+function formaterQuantite(float|string $q): string
+{
+    $s = rtrim(rtrim(number_format((float) $q, 3, '.', ''), '0'), '.');
+    return str_replace('.', ',', $s);
+}
+
+function listerClients(): array
+{
+    return Flight::db()->query('SELECT id, name FROM clients WHERE deleted_at IS NULL ORDER BY name')->fetchAll();
+}
+
+function trouverCommande(int $id): ?array
+{
+    $stmt = Flight::db()->prepare(
+        'SELECT o.*, c.name AS customer_name, u.name AS user_name
+         FROM commandes o
+         JOIN clients c ON c.id = o.customer_id
+         JOIN utilisateurs u ON u.id = o.user_id
+         WHERE o.id = :id AND o.deleted_at IS NULL'
+    );
+    $stmt->execute([':id' => $id]);
+    return $stmt->fetch() ?: null;
+}
+
+function lignesCommande(int $idCommande): array
+{
+    $stmt = Flight::db()->prepare(
+        'SELECT l.*, p.name AS product_name, p.unit
+         FROM lignes_commande l
+         JOIN produits p ON p.id = l.product_id
+         WHERE l.order_id = :id
+         ORDER BY l.id'
+    );
+    $stmt->execute([':id' => $idCommande]);
+    return $stmt->fetchAll();
+}
+
+// Règle des droits : gestionnaire et admin voient tout, un utilisateur seulement ses commandes
+function peutAccederCommande(array $commande): bool
+{
+    if (aRole('gestionnaire', 'admin')) {
+        return true;
+    }
+    $u = utilisateurCourant();
+    return $u !== null && (int) $commande['user_id'] === (int) $u['id'];
+}
+
+// Charge la commande ou répond 404 (inexistante) / 403 (pas la sienne)
+function chargerCommandeAutorisee(string $id): array
+{
+    $commande = trouverCommande((int) $id);
+    if (!$commande) {
+        page404();
+    }
+    if (!peutAccederCommande($commande)) {
+        page403();
+    }
+    return $commande;
+}
+
+// Prix déjà enregistrés dans la commande : [product_id => unit_price]
+function prixConserves(int $idCommande): array
+{
+    $stmt = Flight::db()->prepare('SELECT product_id, unit_price FROM lignes_commande WHERE order_id = :id');
+    $stmt->execute([':id' => $idCommande]);
+    return $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+}
+
+// Valide le formulaire. Les prix viennent de la base, jamais du formulaire.
+function validerCommande(array $in, array $prixConserves, bool $creation): array
+{
+    $data = [
+        'customer_id' => (string) ($in['customer_id'] ?? ''),
+        'due_date'    => trim((string) ($in['due_date'] ?? '')),
+        'note'        => trim((string) ($in['note'] ?? '')),
+    ];
+    $erreurs = [];
+
+    // Client
+    $clientOk = false;
+    if (ctype_digit($data['customer_id'])) {
+        $stmt = Flight::db()->prepare('SELECT 1 FROM clients WHERE id = :id AND deleted_at IS NULL');
+        $stmt->execute([':id' => (int) $data['customer_id']]);
+        $clientOk = (bool) $stmt->fetchColumn();
+    }
+    if (!$clientOk) {
+        $erreurs[] = 'Choisissez un client valide.';
+    }
+
+    // Échéance
+    $d = DateTime::createFromFormat('!Y-m-d', $data['due_date']);
+    if (!$d || $d->format('Y-m-d') !== $data['due_date']) {
+        $erreurs[] = "La date d'échéance est obligatoire.";
+    } elseif ($creation && $data['due_date'] < date('Y-m-d')) {
+        $erreurs[] = "La date d'échéance ne peut pas être dans le passé.";
+    }
+
+    if (mb_strlen($data['note']) > 500) {
+        $erreurs[] = 'La note est limitée à 500 caractères.';
+    }
+
+    // Lignes : le catalogue est chargé en UNE requête (pas une requête par ligne)
+    $catalogue = [];
+    $produits = Flight::db()->query('SELECT id, unit, unit_price, is_active FROM produits WHERE deleted_at IS NULL');
+    foreach ($produits->fetchAll() as $p) {
+        $catalogue[(int) $p['id']] = $p;
+    }
+
+    $saisie = [];
+    $lignes = [];
+    $nbSaisies = 0;
+    foreach (($in['lignes'] ?? []) as $i => $l) {
+        if (!is_array($l)) {
+            continue;
+        }
+        $pid = (string) ($l['product_id'] ?? '');
+        $qte = trim((string) ($l['quantity'] ?? ''));
+        $opt = trim((string) ($l['option_note'] ?? ''));
+        $saisie[] = ['product_id' => $pid, 'quantity' => $qte, 'option_note' => $opt];
+
+        if ($pid === '' && $qte === '' && $opt === '') {
+            continue;   // ligne vide ignorée
+        }
+        $nbSaisies++;
+        $num = (int) $i + 1;
+
+        if (!ctype_digit($pid) || !isset($catalogue[(int) $pid])) {
+            $erreurs[] = "Ligne $num : choisissez un produit.";
+            continue;
+        }
+        $p = $catalogue[(int) $pid];
+
+        $q = str_replace(',', '.', $qte);
+        if (!is_numeric($q) || (float) $q <= 0 || (float) $q > 100000) {
+            $erreurs[] = "Ligne $num : la quantité doit être un nombre supérieur à 0 (100 000 maximum).";
+            continue;
+        }
+        $q = (float) $q;
+        if ($p['unit'] !== 'm2' && floor($q) != $q) {
+            $erreurs[] = "Ligne $num : la quantité doit être un nombre entier pour ce produit.";
+            continue;
+        }
+        if (!$p['is_active'] && !isset($prixConserves[(int) $pid])) {
+            $erreurs[] = "Ligne $num : ce produit n'est plus disponible.";
+            continue;
+        }
+        if (mb_strlen($opt) > 200) {
+            $erreurs[] = "Ligne $num : l'option est limitée à 200 caractères.";
+            continue;
+        }
+
+        // Prix unitaire COPIÉ dans la ligne : celui déjà enregistré, sinon le prix actuel du catalogue
+        $prix = isset($prixConserves[(int) $pid]) ? (int) $prixConserves[(int) $pid] : (int) $p['unit_price'];
+        $lignes[] = [
+            'product_id'  => (int) $pid,
+            'quantity'    => $q,
+            'unit_price'  => $prix,
+            'line_total'  => (int) round($q * $prix),
+            'option_note' => $opt !== '' ? $opt : null,
+        ];
+    }
+
+    if ($nbSaisies === 0) {
+        $erreurs[] = 'Ajoutez au moins une ligne à la commande.';
+    }
+    if ($nbSaisies > LIGNES_MAX) {
+        $erreurs[] = 'Une commande est limitée à ' . LIGNES_MAX . ' lignes.';
+    }
+
+    return ['data' => $data, 'saisie' => $saisie, 'lignes' => $lignes, 'erreurs' => $erreurs];
+}
+
+// Le total est TOUJOURS recalculé depuis les lignes, jamais saisi
+function recalculerTotal(int $idCommande): void
+{
+    $stmt = Flight::db()->prepare(
+        'UPDATE commandes
+         SET total = (SELECT COALESCE(SUM(line_total), 0) FROM lignes_commande WHERE order_id = :oid)
+         WHERE id = :id'
+    );
+    $stmt->execute([':oid' => $idCommande, ':id' => $idCommande]);
+}
+
+// Crée ou met à jour la commande et ses lignes dans une transaction (tout ou rien)
+function enregistrerCommande(?int $id, array $data, array $lignes, int $userId): int
+{
+    $db = Flight::db();
+    $db->beginTransaction();
+    try {
+        if ($id === null) {
+            $stmt = $db->prepare(
+                "INSERT INTO commandes (customer_id, user_id, status, due_date, note)
+                 VALUES (:customer, :user, 'brouillon', :due, :note)"
+            );
+            $stmt->execute([
+                ':customer' => (int) $data['customer_id'],
+                ':user'     => $userId,
+                ':due'      => $data['due_date'],
+                ':note'     => $data['note'] !== '' ? $data['note'] : null,
+            ]);
+            $id = (int) $db->lastInsertId();
+        } else {
+            $stmt = $db->prepare(
+                'UPDATE commandes SET customer_id = :customer, due_date = :due, note = :note WHERE id = :id'
+            );
+            $stmt->execute([
+                ':customer' => (int) $data['customer_id'],
+                ':due'      => $data['due_date'],
+                ':note'     => $data['note'] !== '' ? $data['note'] : null,
+                ':id'       => $id,
+            ]);
+            $db->prepare('DELETE FROM lignes_commande WHERE order_id = :id')->execute([':id' => $id]);
+        }
+
+        $ins = $db->prepare(
+            'INSERT INTO lignes_commande (order_id, product_id, quantity, unit_price, line_total, option_note)
+             VALUES (:order, :product, :qty, :price, :total, :opt)'
+        );
+        foreach ($lignes as $l) {
+            $ins->execute([
+                ':order'   => $id,
+                ':product' => $l['product_id'],
+                ':qty'     => $l['quantity'],
+                ':price'   => $l['unit_price'],
+                ':total'   => $l['line_total'],
+                ':opt'     => $l['option_note'],
+            ]);
+        }
+
+        recalculerTotal($id);
+        $db->commit();
+        return $id;
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
+}
+
+function pageFormulaireCommande(string $titre, string $action, array $data, array $saisie, array $erreurs): void
+{
+    while (count($saisie) < 3) {
+        $saisie[] = ['product_id' => '', 'quantity' => '', 'option_note' => ''];
+    }
+    $produits = Flight::db()->query(
+        'SELECT id, name, unit, unit_price, is_active FROM produits WHERE deleted_at IS NULL ORDER BY name'
+    )->fetchAll();
+
+    Flight::render('commandes/formulaire', [
+        'titre'    => $titre,
+        'action'   => $action,
+        'data'     => $data,
+        'lignes'   => $saisie,
+        'erreurs'  => $erreurs,
+        'clients'  => listerClients(),
+        'produits' => $produits,
+    ], 'content');
+    Flight::render('layout', ['title' => $titre]);
+}
+
+// ---------- Liste ----------
+
+Flight::route('GET /commandes', function () {
+    $parPage  = 10;
+    $db       = Flight::db();
+    $voitTout = aRole('gestionnaire', 'admin');
+    $where    = 'o.deleted_at IS NULL' . ($voitTout ? '' : ' AND o.user_id = :uid');
+    $params   = $voitTout ? [] : [':uid' => (int) utilisateurCourant()['id']];
+
+    $stmt = $db->prepare("SELECT COUNT(*) FROM commandes o WHERE $where");
+    $stmt->execute($params);
+    $total = (int) $stmt->fetchColumn();
+    [$page, $pages, $offset] = paginer($total, $parPage);
+
+    $stmt = $db->prepare(
+        "SELECT o.id, o.status, o.due_date, o.total, c.name AS customer_name, u.name AS user_name
+         FROM commandes o
+         JOIN clients c ON c.id = o.customer_id
+         JOIN utilisateurs u ON u.id = o.user_id
+         WHERE $where
+         ORDER BY o.created_at DESC, o.id DESC
+         LIMIT :limit OFFSET :offset"
+    );
+    foreach ($params as $cle => $valeur) {
+        $stmt->bindValue($cle, $valeur, PDO::PARAM_INT);
+    }
+    $stmt->bindValue(':limit', $parPage, PDO::PARAM_INT);
+    $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+    $stmt->execute();
+
+    Flight::render('commandes/liste', [
+        'commandes' => $stmt->fetchAll(),
+        'voitTout'  => $voitTout,
+        'page'      => $page,
+        'pages'     => $pages,
+    ], 'content');
+    Flight::render('layout', ['title' => 'Commandes']);
+})->addMiddleware($connecteCmd);
+
+// ---------- Création ----------
+
+Flight::route('GET /commandes/nouveau', function () {
+    $client = (string) (Flight::request()->query['client'] ?? '');   // pré-sélection depuis la fiche client
+    $vide = ['customer_id' => ctype_digit($client) ? $client : '', 'due_date' => '', 'note' => ''];
+    pageFormulaireCommande('Nouvelle commande', '/commandes', $vide, [], []);
+})->addMiddleware($connecteCmd);
+
+Flight::route('POST /commandes', function () {
+    $r = validerCommande(Flight::request()->data->getData(), [], true);
+    if ($r['erreurs']) {
+        pageFormulaireCommande('Nouvelle commande', '/commandes', $r['data'], $r['saisie'], $r['erreurs']);
+        return;
+    }
+
+    $id = enregistrerCommande(null, $r['data'], $r['lignes'], (int) utilisateurCourant()['id']);
+    $_SESSION['flash'] = 'Commande créée en brouillon.';
+    Flight::redirect('/commandes/' . $id);
+})->addMiddleware($connecteCmd);
+
+// ---------- Détail ----------
+
+Flight::route('GET /commandes/@id:[0-9]+', function (string $id) {
+    $commande = chargerCommandeAutorisee($id);
+
+    Flight::render('commandes/detail', [
+        'commande'   => $commande,
+        'lignes'     => lignesCommande((int) $id),
+        'suivant'    => TRANSITIONS_COMMANDE[$commande['status']][0] ?? null,
+        'modifiable' => in_array($commande['status'], STATUTS_MODIFIABLES, true),
+        'annulable'  => in_array($commande['status'], STATUTS_ANNULABLES, true),
+    ], 'content');
+    Flight::render('layout', ['title' => 'Commande n° ' . $id]);
+})->addMiddleware($connecteCmd);
+
+// ---------- Modification (propriétaire, gestionnaire ou admin) ----------
+
+Flight::route('GET /commandes/@id:[0-9]+/modifier', function (string $id) {
+    $commande = chargerCommandeAutorisee($id);
+    if (!in_array($commande['status'], STATUTS_MODIFIABLES, true)) {
+        $_SESSION['flash'] = "Cette commande n'est plus modifiable.";
+        Flight::redirect("/commandes/$id");
+        return;
+    }
+
+    $saisie = [];
+    foreach (lignesCommande((int) $id) as $l) {
+        $saisie[] = [
+            'product_id'  => (string) $l['product_id'],
+            'quantity'    => formaterQuantite($l['quantity']),
+            'option_note' => (string) ($l['option_note'] ?? ''),
+        ];
+    }
+    $data = [
+        'customer_id' => (string) $commande['customer_id'],
+        'due_date'    => (string) $commande['due_date'],
+        'note'        => (string) ($commande['note'] ?? ''),
+    ];
+    pageFormulaireCommande("Modifier la commande n° $id", "/commandes/$id/modifier", $data, $saisie, []);
+})->addMiddleware($connecteCmd);
+
+Flight::route('POST /commandes/@id:[0-9]+/modifier', function (string $id) {
+    $commande = chargerCommandeAutorisee($id);
+    if (!in_array($commande['status'], STATUTS_MODIFIABLES, true)) {
+        $_SESSION['flash'] = "Cette commande n'est plus modifiable.";
+        Flight::redirect("/commandes/$id");
+        return;
+    }
+
+    $r = validerCommande(Flight::request()->data->getData(), prixConserves((int) $id), false);
+    if ($r['erreurs']) {
+        pageFormulaireCommande("Modifier la commande n° $id", "/commandes/$id/modifier", $r['data'], $r['saisie'], $r['erreurs']);
+        return;
+    }
+
+    enregistrerCommande((int) $id, $r['data'], $r['lignes'], (int) $commande['user_id']);
+    $_SESSION['flash'] = 'Commande modifiée avec succès.';
+    Flight::redirect("/commandes/$id");
+})->addMiddleware($connecteCmd);
+
+// ---------- Changement de statut (propriétaire, gestionnaire ou admin) ----------
+
+Flight::route('POST /commandes/@id:[0-9]+/statut', function (string $id) {
+    $commande = chargerCommandeAutorisee($id);
+    $cible    = (string) (Flight::request()->data->getData()['status'] ?? '');
+
+    if (!in_array($cible, TRANSITIONS_COMMANDE[$commande['status']] ?? [], true)) {
+        $_SESSION['flash'] = 'Ce changement de statut est impossible.';
+        Flight::redirect("/commandes/$id");
+        return;
+    }
+
+    // « AND status = :ancien » évite d'écraser un changement fait entre-temps
+    $stmt = Flight::db()->prepare('UPDATE commandes SET status = :nouveau WHERE id = :id AND status = :ancien');
+    $stmt->execute([':nouveau' => $cible, ':id' => (int) $id, ':ancien' => $commande['status']]);
+
+    $_SESSION['flash'] = 'Statut mis à jour : ' . libelleStatut($cible) . '.';
+    Flight::redirect("/commandes/$id");
+})->addMiddleware($connecteCmd);
+
+// ---------- Annulation : gestionnaire et admin uniquement ----------
+
+Flight::route('POST /commandes/@id:[0-9]+/annuler', function (string $id) {
+    $commande = trouverCommande((int) $id);
+    if (!$commande) {
+        page404();
+    }
+    if (!in_array($commande['status'], STATUTS_ANNULABLES, true)) {
+        $_SESSION['flash'] = 'Cette commande ne peut plus être annulée.';
+        Flight::redirect("/commandes/$id");
+        return;
+    }
+
+    $stmt = Flight::db()->prepare("UPDATE commandes SET status = 'annulee' WHERE id = :id");
+    $stmt->execute([':id' => (int) $id]);
+
+    $_SESSION['flash'] = 'Commande annulée.';
+    Flight::redirect("/commandes/$id");
+})->addMiddleware($gestionCmd);
