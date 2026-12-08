@@ -1,4 +1,5 @@
 <h1>Clients</h1>
+<p><a href="/clients/nouveau">Nouveau client</a></p>
 
 <?php if (empty($clients)): ?>
     <p>Aucun client pour le moment.</p>
@@ -10,10 +11,10 @@
         <tbody>
         <?php foreach ($clients as $c): ?>
             <tr>
-                <td><?= htmlspecialchars($c['name']) ?></td>
-                <td><?= htmlspecialchars($c['type']) ?></td>
-                <td><?= htmlspecialchars($c['phone'] ?? '') ?></td>
-                <td><?= htmlspecialchars($c['email'] ?? '') ?></td>
+                <td><a href="/clients/<?= (int) $c['id'] ?>"><?= e($c['name']) ?></a></td>
+                <td><?= e($c['type']) ?></td>
+                <td><?= e($c['phone'] ?? '') ?></td>
+                <td><?= e($c['email'] ?? '') ?></td>
             </tr>
         <?php endforeach; ?>
         </tbody>
