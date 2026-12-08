@@ -1,4 +1,6 @@
 <?php
+ini_set('display_errors', '1');
+error_reporting(E_ALL);
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../app/helpers.php';
 
@@ -32,5 +34,5 @@ require __DIR__ . '/../app/auth.php';
 require __DIR__ . '/../app/clients.php';
 require __DIR__ . '/../app/produits.php';
 require __DIR__ . '/../app/commandes.php';
-
+Flight::set('flight.handle_errors', false);
 Flight::start();

@@ -316,6 +316,25 @@ Flight::route('GET /commandes', function () {
         $params[':numero'] = $q;
     }
 
+        // Filtres : statut et catégorie
+    $categories = $db->query('SELECT id, name FROM categories ORDER BY name')->fetchAll();
+
+    $statut = Flight::request()->query['statut'] ?? '';
+    $statut = (is_string($statut) && isset(STATUTS_COMMANDE[$statut])) ? $statut : '';
+    if ($statut !== '') {
+        $where .= ' AND o.status = :statut';
+        $params[':statut'] = $statut;
+    }
+
+    $cat = Flight::request()->query['categorie'] ?? '';
+    $cat = (is_string($cat) && ctype_digit($cat)
+            && in_array((int) $cat, array_map('intval', array_column($categories, 'id')), true)) ? (int) $cat : 0;
+    if ($cat > 0) {
+        $where .= ' AND EXISTS (SELECT 1 FROM lignes_commande l JOIN produits p ON p.id = l.product_id
+                                WHERE l.order_id = o.id AND p.category_id = :cat)';
+        $params[':cat'] = $cat;
+    }
+
     $colonnes = [
         'numero'   => 'o.id',
         'client'   => 'c.name',
@@ -327,8 +346,24 @@ Flight::route('GET /commandes', function () {
     $tri = (is_string($triDemande) && isset($colonnes[$triDemande])) ? $triDemande : 'numero';
     $sens = (Flight::request()->query['sens'] ?? '') === 'asc' ? 'asc' : 'desc';
 
-   $stmt = $db->prepare("SELECT COUNT(*) FROM commandes o JOIN clients c ON c.id = o.customer_id WHERE $where"); $stmt = $db->prepare("SELECT COUNT(*) FROM commandes o JOIN clients c ON c.id = o.customer_id WHERE $where");
-    $total = (int) $stmt->fetchColumn();
+  $stmt = $db->prepare(
+    "SELECT COUNT(*)
+     FROM commandes o
+     JOIN clients c ON c.id = o.customer_id
+     WHERE $where"
+);
+
+foreach ($params as $cle => $valeur) {
+    $stmt->bindValue(
+        $cle,
+        $valeur,
+        is_int($valeur) ? PDO::PARAM_INT : PDO::PARAM_STR
+    );
+}
+
+$stmt->execute();
+
+$total = (int) $stmt->fetchColumn();
     [$page, $pages, $offset] = paginer($total, $parPage);
 
     $stmt = $db->prepare(
@@ -355,6 +390,9 @@ Flight::route('GET /commandes', function () {
         'tri'       => $tri,
         'sens'      => $sens,
         'q'         => $q,
+        'categories' => $categories,
+        'statut'     => $statut,
+        'cat'        => $cat,
     ], 'content');
     Flight::render('layout', ['title' => 'Commandes']);
 })->addMiddleware($connecteCmd);

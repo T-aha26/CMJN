@@ -1,30 +1,71 @@
 <h1>Commandes</h1>
 
 <p><a href="/commandes/nouveau">Nouvelle commande</a></p>
+
 <form method="get" action="/commandes" role="search">
     <input type="hidden" name="tri" value="<?= e($tri) ?>">
     <input type="hidden" name="sens" value="<?= e($sens) ?>">
     <label>Recherche
         <input type="search" id="recherche" name="q" value="<?= e($q) ?>" maxlength="100" placeholder="Client ou n° de commande">
     </label>
+    <label>Statut
+        <select name="statut" onchange="this.form.submit()">
+            <option value="">Tous</option>
+            <?php foreach (STATUTS_COMMANDE as $code => $libelle): ?>
+                <option value="<?= e($code) ?>" <?= $statut === $code ? 'selected' : '' ?>><?= e($libelle) ?></option>
+            <?php endforeach; ?>
+        </select>
+    </label>
+    <label>Catégorie
+        <select name="categorie" onchange="this.form.submit()">
+            <option value="">Toutes</option>
+            <?php foreach ($categories as $c): ?>
+                <option value="<?= (int) $c['id'] ?>" <?= $cat === (int) $c['id'] ? 'selected' : '' ?>><?= e($c['name']) ?></option>
+            <?php endforeach; ?>
+        </select>
+    </label>
     <button type="submit">Rechercher</button>
-    <?php if ($q !== ''): ?><a href="/commandes">Réinitialiser</a><?php endif; ?>
+    <?php if ($q !== '' || $statut !== '' || $cat > 0): ?><a href="/commandes">Réinitialiser</a><?php endif; ?>
 </form>
 
 <?php
+// Paramètres à conserver dans les liens de tri et de pagination
+$suite = '&amp;q=' . urlencode($q) . '&amp;statut=' . urlencode($statut) . '&amp;categorie=' . ($cat > 0 ? $cat : '');
+
 // Génère un en-tête de colonne cliquable : un clic trie, un second clic inverse le sens
-$enTete = function (string $cle, string $libelle) use ($tri, $sens, $q): string {
+$enTete = function (string $cle, string $libelle) use ($tri, $sens, $suite): string {
     $actif   = ($tri === $cle);
     $suivant = ($actif && $sens === 'asc') ? 'desc' : 'asc';
     $fleche  = $actif ? ($sens === 'asc' ? ' ▲' : ' ▼') : '';
     $aria    = $actif ? ($sens === 'asc' ? 'ascending' : 'descending') : 'none';
-    return '<th aria-sort="' . $aria . '"><a href="/commandes?tri=' . $cle . '&amp;sens=' . $suivant . '&amp;q=' . urlencode($q) . '">'
+    return '<th aria-sort="' . $aria . '"><a href="/commandes?tri=' . $cle . '&amp;sens=' . $suivant . $suite . '">'
          . e($libelle) . $fleche . '</a></th>';
 };
 ?>
 
 <?php if (empty($commandes)): ?>
-    <p>Aucune commande pour le moment. <a href="/commandes/nouveau">Créer la première</a></p>
+
+    <?php if ($q !== '' || $statut !== '' || $cat > 0): ?>
+
+        <p>
+            Aucun résultat ne correspond à votre recherche
+            ou aux filtres sélectionnés.
+        </p>
+
+        <p>
+            <a href="/commandes">Réinitialiser les filtres</a>
+        </p>
+
+    <?php else: ?>
+
+        <p>Aucune commande pour le moment.</p>
+
+        <p>
+            <a href="/commandes/nouveau">Créer la première commande</a>
+        </p>
+
+    <?php endif; ?>
+
 <?php else: ?>
     <table>
         <thead>
@@ -56,14 +97,15 @@ $enTete = function (string $cle, string $libelle) use ($tri, $sens, $q): string 
 
     <nav>
         <?php if ($page > 1): ?>
-            <a href="/commandes?page=<?= $page - 1 ?>&amp;tri=<?= e($tri) ?>&amp;sens=<?= e($sens) ?>">Précédent</a>
+            <a href="/commandes?page=<?= $page - 1 ?>&amp;tri=<?= e($tri) ?>&amp;sens=<?= e($sens) ?><?= $suite ?>">Précédent</a>
         <?php endif; ?>
         <span>Page <?= $page ?> / <?= $pages ?></span>
         <?php if ($page < $pages): ?>
-            <a href="/commandes?page=<?= $page + 1 ?>&amp;tri=<?= e($tri) ?>&amp;sens=<?= e($sens) ?>">Suivant</a>
+            <a href="/commandes?page=<?= $page + 1 ?>&amp;tri=<?= e($tri) ?>&amp;sens=<?= e($sens) ?><?= $suite ?>">Suivant</a>
         <?php endif; ?>
     </nav>
 <?php endif; ?>
+
 <script>
 (function () {
     var champ = document.getElementById('recherche');
