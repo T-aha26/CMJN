@@ -20,12 +20,43 @@ const STATUTS_MODIFIABLES = ['brouillon', 'en_attente'];
 const STATUTS_ANNULABLES  = ['brouillon', 'en_attente', 'en_production', 'prete'];
 const LIGNES_MAX          = 50;
 const STATUTS_SUPPRIMABLES = ['brouillon', 'annulee'];
+const STATUTS_CONFIRMES   = ['en_attente', 'en_production', 'prete', 'livree'];   // comptent dans le chiffre d'affaires
 
 
 $connecteCmd = exigerConnexion();
 $gestionCmd  = exigerRole('gestionnaire', 'admin');
 
 // ---------- Fonctions utilitaires ----------
+// Commandes visibles par l'utilisateur connecté. Les listes ET le tableau de bord utilisent cette
+// même condition : c'est ce qui garantit des totaux identiques.
+function portee(): array
+{
+    if (aRole('gestionnaire', 'admin')) {
+        return ['o.deleted_at IS NULL', []];
+    }
+    return ['o.deleted_at IS NULL AND o.user_id = :uid', [':uid' => (int) utilisateurCourant()['id']]];
+}
+
+// Date AAAA-MM-JJ valide, sinon chaîne vide
+function dateValide(mixed $valeur): string
+{
+    if (!is_string($valeur)) {
+        return '';
+    }
+    $d = DateTime::createFromFormat('!Y-m-d', $valeur);
+    return ($d && $d->format('Y-m-d') === $valeur) ? $valeur : '';
+}
+
+// Bornes [début, fin[ d'une période en jours locaux, converties en UTC
+// (la base enregistre created_at en UTC : sans cela, « aujourd'hui » serait faux entre minuit et 3 h)
+function bornesPeriode(string $du, string $au): array
+{
+    $local = new DateTimeZone(date_default_timezone_get());
+    $utc   = new DateTimeZone('UTC');
+    $debut = (new DateTime($du . ' 00:00:00', $local))->setTimezone($utc);
+    $fin   = (new DateTime($au . ' 00:00:00', $local))->modify('+1 day')->setTimezone($utc);
+    return [$debut->format('Y-m-d H:i:s'), $fin->format('Y-m-d H:i:s')];
+}
 
 function libelleStatut(string $statut): string
 {
@@ -306,10 +337,9 @@ Flight::route('GET /commandes', function () {
     $parPage  = 10;
     $db       = Flight::db();
     $voitTout = aRole('gestionnaire', 'admin');
-    $where    = 'o.deleted_at IS NULL' . ($voitTout ? '' : ' AND o.user_id = :uid');
-    $params   = $voitTout ? [] : [':uid' => (int) utilisateurCourant()['id']];
+    [$where, $params] = portee();
 
-        // Recherche : nom du client ou numéro de commande
+    // Recherche : nom du client ou numéro de commande
     $q = Flight::request()->query['q'] ?? '';
     $q = is_string($q) ? trim(mb_substr($q, 0, 100)) : '';
     if ($q !== '') {
@@ -318,12 +348,15 @@ Flight::route('GET /commandes', function () {
         $params[':numero'] = $q;
     }
 
-        // Filtres : statut et catégorie
+    // Filtres : statut et catégorie
     $categories = $db->query('SELECT id, name FROM categories ORDER BY name')->fetchAll();
 
     $statut = Flight::request()->query['statut'] ?? '';
-    $statut = (is_string($statut) && isset(STATUTS_COMMANDE[$statut])) ? $statut : '';
-    if ($statut !== '') {
+    $statut = (is_string($statut) && (isset(STATUTS_COMMANDE[$statut]) || $statut === 'confirmees')) ? $statut : '';
+    if ($statut === 'confirmees') {
+        // « confirmées » = tout sauf brouillon et annulées (base du chiffre d'affaires)
+        $where .= " AND o.status IN ('" . implode("','", STATUTS_CONFIRMES) . "')";
+    } elseif ($statut !== '') {
         $where .= ' AND o.status = :statut';
         $params[':statut'] = $statut;
     }
@@ -337,6 +370,21 @@ Flight::route('GET /commandes', function () {
         $params[':cat'] = $cat;
     }
 
+    // Filtre par date de création (jours locaux, bornes incluses)
+    $du = dateValide(Flight::request()->query['du'] ?? '');
+    $au = dateValide(Flight::request()->query['au'] ?? '');
+    if ($du !== '' && $au !== '' && $du > $au) {
+        [$du, $au] = [$au, $du];
+    }
+    if ($du !== '') {
+        $where .= ' AND o.created_at >= :debut';
+        $params[':debut'] = bornesPeriode($du, $du)[0];
+    }
+    if ($au !== '') {
+        $where .= ' AND o.created_at < :fin';
+        $params[':fin'] = bornesPeriode($au, $au)[1];
+    }
+
     $colonnes = [
         'numero'   => 'o.id',
         'client'   => 'c.name',
@@ -348,24 +396,19 @@ Flight::route('GET /commandes', function () {
     $tri = (is_string($triDemande) && isset($colonnes[$triDemande])) ? $triDemande : 'numero';
     $sens = (Flight::request()->query['sens'] ?? '') === 'asc' ? 'asc' : 'desc';
 
-  $stmt = $db->prepare(
-    "SELECT COUNT(*)
-     FROM commandes o
-     JOIN clients c ON c.id = o.customer_id
-     WHERE $where"
-);
-
-foreach ($params as $cle => $valeur) {
-    $stmt->bindValue(
-        $cle,
-        $valeur,
-        is_int($valeur) ? PDO::PARAM_INT : PDO::PARAM_STR
+    // Nombre ET somme des commandes qui correspondent aux filtres (toutes pages confondues)
+    $stmt = $db->prepare(
+        "SELECT COUNT(*) AS nb, COALESCE(SUM(o.total), 0) AS somme
+         FROM commandes o
+         JOIN clients c ON c.id = o.customer_id
+         WHERE $where"
     );
-}
-
-$stmt->execute();
-
-$total = (int) $stmt->fetchColumn();
+    foreach ($params as $cle => $valeur) {
+        $stmt->bindValue($cle, $valeur, is_int($valeur) ? PDO::PARAM_INT : PDO::PARAM_STR);
+    }
+    $stmt->execute();
+    $resume = $stmt->fetch();
+    $total  = (int) $resume['nb'];
     [$page, $pages, $offset] = paginer($total, $parPage);
 
     $stmt = $db->prepare(
@@ -385,21 +428,22 @@ $total = (int) $stmt->fetchColumn();
     $stmt->execute();
 
     Flight::render('commandes/liste', [
-        'commandes' => $stmt->fetchAll(),
-        'voitTout'  => $voitTout,
-        'page'      => $page,
-        'pages'     => $pages,
-        'tri'       => $tri,
-        'sens'      => $sens,
-        'q'         => $q,
+        'commandes'  => $stmt->fetchAll(),
+        'voitTout'   => $voitTout,
+        'page'       => $page,
+        'pages'      => $pages,
+        'tri'        => $tri,
+        'sens'       => $sens,
+        'q'          => $q,
         'categories' => $categories,
         'statut'     => $statut,
         'cat'        => $cat,
+        'du'         => $du,
+        'au'         => $au,
+        'resume'     => $resume,
     ], 'content');
     Flight::render('layout', ['title' => 'Commandes']);
 })->addMiddleware($connecteCmd);
-
-// ---------- Création ----------
 
 Flight::route('GET /commandes/nouveau', function () {
     $client = (string) (Flight::request()->query['client'] ?? '');   // pré-sélection depuis la fiche client

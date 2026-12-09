@@ -20,7 +20,8 @@
             <a href="/produits">Produits</a>
             <a href="/commandes">Commandes</a>
             <?php if (aRole('admin')): ?><a href="/corbeille">Corbeille</a><?php endif; ?>
-            <span><?= e($u['name']) ?> (<?= e($u['role']) ?>)</span>
+            <a href="/tableau-de-bord">Tableau de bord</a>
+            <a href="/profil"><?= e($u['name']) ?> (<?= e($u['role']) ?>)</a>
             <form method="post" action="/deconnexion" style="display:inline">
                 <button type="submit">Déconnexion</button>
             </form>

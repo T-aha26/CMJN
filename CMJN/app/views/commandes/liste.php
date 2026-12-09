@@ -11,6 +11,7 @@
     <label>Statut
         <select name="statut" onchange="this.form.submit()">
             <option value="">Tous</option>
+                        <option value="confirmees" <?= $statut === 'confirmees' ? 'selected' : '' ?>>Confirmées (hors brouillon et annulées)</option>
             <?php foreach (STATUTS_COMMANDE as $code => $libelle): ?>
                 <option value="<?= e($code) ?>" <?= $statut === $code ? 'selected' : '' ?>><?= e($libelle) ?></option>
             <?php endforeach; ?>
@@ -24,13 +25,22 @@
             <?php endforeach; ?>
         </select>
     </label>
+    <label>Du
+    <input type="date" name="du" value="<?= e($du) ?>">
+    </label>
+    <label>Au
+    <input type="date" name="au" value="<?= e($au) ?>">
+    </label>
     <button type="submit">Rechercher</button>
-    <?php if ($q !== '' || $statut !== '' || $cat > 0): ?><a href="/commandes">Réinitialiser</a><?php endif; ?>
+    <?php if ($q !== '' || $statut !== '' || $cat > 0 || $du !== '' || $au !== ''): ?>
+        <a href="/commandes">Réinitialiser</a>
+    <?php endif; ?>
 </form>
 
 <?php
 // Paramètres à conserver dans les liens de tri et de pagination
-$suite = '&amp;q=' . urlencode($q) . '&amp;statut=' . urlencode($statut) . '&amp;categorie=' . ($cat > 0 ? $cat : '');
+$suite = '&amp;q=' . urlencode($q) . '&amp;statut=' . urlencode($statut) . '&amp;categorie=' . ($cat > 0 ? $cat : '')
+       . '&amp;du=' . urlencode($du) . '&amp;au=' . urlencode($au);
 
 // Génère un en-tête de colonne cliquable : un clic trie, un second clic inverse le sens
 $enTete = function (string $cle, string $libelle) use ($tri, $sens, $suite): string {
@@ -62,6 +72,10 @@ $enTete = function (string $cle, string $libelle) use ($tri, $sens, $suite): str
 
         <p>
             <a href="/commandes/nouveau">Créer la première commande</a>
+        </p>
+            <p>
+        <strong><?= (int) $resume['nb'] ?></strong> commande(s) · total :
+        <strong><?= ar((int) $resume['somme']) ?> Ar</strong> (toutes pages)
         </p>
 
     <?php endif; ?>
