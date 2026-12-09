@@ -88,6 +88,7 @@ function pageFormulaireProduit(string $titre, string $action, array $produit, ar
 // ---------- Liste : lecture pour tout utilisateur connecté ----------
 
 Flight::route('GET /produits', function () {
+    memoriserListe('produits');
     $parPage = 10;
     $db = Flight::db();
 

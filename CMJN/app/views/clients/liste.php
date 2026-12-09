@@ -2,7 +2,7 @@
 <p><a href="/clients/nouveau">Nouveau client</a></p>
 
 <?php if (empty($clients)): ?>
-    <p>Aucun client pour le moment.</p>
+        <p>Aucun client pour le moment. <a href="/clients/nouveau">Créer le premier client</a>.</p>
 <?php else: ?>
     <table>
         <thead>

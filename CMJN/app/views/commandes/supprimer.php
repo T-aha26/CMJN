@@ -1,3 +1,4 @@
+<?= filAriane(['Commandes' => urlListe('commandes'), $titre => null]) ?>
 <h1>Supprimer la commande n° <?= (int) $commande['id'] ?></h1>
 
 <p>Voulez-vous vraiment supprimer la commande n° <?= (int) $commande['id'] ?> de <strong><?= e($commande['customer_name']) ?></strong> (<?= ar((int) $commande['total']) ?> Ar) ?</p>

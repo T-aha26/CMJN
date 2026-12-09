@@ -1,3 +1,4 @@
+<?= filAriane(['Produits' => urlListe('produits'), $produit['name'] => null]) ?>
 <h1><?= e($produit['name']) ?></h1>
 
 <dl>
@@ -10,6 +11,7 @@
 <p>
     <?php if (aRole('gestionnaire', 'admin')): ?>
         <a href="/produits/<?= (int) $produit['id'] ?>/modifier">Modifier</a> |
+                <a href="/produits/<?= (int) $produit['id'] ?>/supprimer">Supprimer</a> |
     <?php endif; ?>
-    <a href="/produits">Retour à la liste</a>
+    <a href="<?= e(urlListe('produits')) ?>">Retour à la liste</a>
 </p>

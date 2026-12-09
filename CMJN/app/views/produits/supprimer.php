@@ -1,3 +1,4 @@
+<?= filAriane(['Produits' => urlListe('produits'), $produit['name'] => '/produits/' . (int) $produit['id'], 'Supprimer' => null]) ?>
 <h1>Supprimer le produit</h1>
 
 <p>Voulez-vous vraiment supprimer <strong><?= e($produit['name']) ?></strong> ?</p>

@@ -56,7 +56,7 @@ function exigerConnexion(): callable
 {
     return function () {
         if (!utilisateurCourant()) {
-            $_SESSION['flash'] = 'Veuillez vous connecter pour accéder à cette page.';
+            $_SESSION['flash_erreur'] = 'Veuillez vous connecter pour accéder à cette page.';
             rediriger('/connexion');
         }
     };
@@ -67,7 +67,7 @@ function exigerRole(string ...$rolesAutorises): callable
     return function () use ($rolesAutorises) {
         $u = utilisateurCourant();
         if (!$u) {
-            $_SESSION['flash'] = 'Veuillez vous connecter pour accéder à cette page.';
+            $_SESSION['flash_erreur'] = 'Veuillez vous connecter pour accéder à cette page.';
             rediriger('/connexion');
         }
         if (!in_array($u['role'], $rolesAutorises, true)) {

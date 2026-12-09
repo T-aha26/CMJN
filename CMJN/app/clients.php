@@ -81,7 +81,8 @@ function pageFormulaire(string $titre, string $action, array $client, array $err
 // ---------- Liste (fonctions 1 et 2) ----------
 
 Flight::route('GET /clients', function () {
-    $parPage = 3; // 3 pour tester avec 4 clients, passez à 10 ensuite
+    memoriserListe('clients');
+    $parPage = 10; // 3 pour tester avec 4 clients, passez à 10 ensuite
     $db = Flight::db();
 
     $total = (int) $db->query('SELECT COUNT(*) FROM clients WHERE deleted_at IS NULL')->fetchColumn();

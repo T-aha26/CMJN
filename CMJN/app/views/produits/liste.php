@@ -5,7 +5,14 @@
 <?php endif; ?>
 
 <?php if (empty($produits)): ?>
-    <p>Aucun produit pour le moment.</p>
+        <p>
+        Aucun produit pour le moment.
+        <?php if (aRole('gestionnaire', 'admin')): ?>
+            <a href="/produits/nouveau">Créer le premier produit</a>.
+        <?php else: ?>
+            Un gestionnaire doit d'abord ajouter des produits au catalogue.
+        <?php endif; ?>
+    </p>
 <?php else: ?>
     <table>
         <thead>

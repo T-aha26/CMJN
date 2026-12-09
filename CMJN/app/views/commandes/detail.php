@@ -1,3 +1,4 @@
+<?= filAriane(['Commandes' => urlListe('commandes'), 'Commande n° ' . (int) $commande['id'] => null]) ?>
 <h1>Commande n° <?= (int) $commande['id'] ?></h1>
 
 <dl>
@@ -45,7 +46,7 @@
         <?php if (aRole('gestionnaire', 'admin') && in_array($commande['status'], STATUTS_SUPPRIMABLES, true)): ?>
         <a href="/commandes/<?= (int) $commande['id'] ?>/supprimer">Supprimer</a> |
     <?php endif; ?>
-    <a href="/commandes">Retour à la liste</a>
+   <a href="<?= e(urlListe('commandes')) ?>">Retour à la liste</a>
 </p>
 
 <?php if ($suivant): ?>

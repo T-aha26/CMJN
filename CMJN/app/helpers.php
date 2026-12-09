@@ -79,3 +79,28 @@ function attrErreur(array $erreurs, string $champ): string
         ? ' aria-invalid="true" aria-describedby="erreur-' . e($champ) . '"'
         : '';
 }
+// ---------- Navigation (étape 8) ----------
+
+// Fil d'Ariane : ['Clients' => '/clients', 'Dupont' => null] (null = page courante)
+function filAriane(array $etapes): string
+{
+    $html = '<nav aria-label="Fil d\'Ariane" class="ariane"><ol>';
+    foreach ($etapes as $libelle => $url) {
+        $html .= $url === null
+            ? '<li aria-current="page">' . e((string) $libelle) . '</li>'
+            : '<li><a href="' . e($url) . '">' . e((string) $libelle) . '</a></li>';
+    }
+    return $html . '</ol></nav>';
+}
+
+// Retient l'adresse exacte d'une liste (page, tri, filtres) pour y revenir sans perdre le contexte
+function memoriserListe(string $nom): void
+{
+    $_SESSION['liste_' . $nom] = (string) Flight::request()->url;
+}
+
+function urlListe(string $nom): string
+{
+    $url = $_SESSION['liste_' . $nom] ?? '';
+    return (is_string($url) && str_starts_with($url, '/' . $nom)) ? $url : '/' . $nom;
+}

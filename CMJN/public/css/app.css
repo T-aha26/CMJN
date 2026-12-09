@@ -1,0 +1,124 @@
+/* CMJN : feuille de style unique. Palette et règles : docs/charte.md */
+
+:root {
+    --noir: #1A1A1A;          /* texte, boutons principaux */
+    --fond: #FAF9F5;          /* blanc cassé */
+    --cyan: #00AEEF;          /* accent : fonds, traits, graphiques (jamais en texte sur blanc) */
+    --cyan-fonce: #006E99;    /* liens et survols : 5,4:1 sur le fond */
+    --cyan-pale: #E6F6FD;
+    --magenta: #EC008C;       /* accent : traits, repères (jamais en texte) */
+    --magenta-fonce: #B0006B; /* texte d'alerte : 6,5:1 sur le fond */
+    --magenta-pale: #FDE6F3;
+    --jaune: #FFF200;         /* surlignage et focus, uniquement en fond */
+    --gris: #D9D7CF;
+    --rayon: 6px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: var(--fond);
+    color: var(--noir);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1rem;
+    line-height: 1.55;
+}
+
+h1, h2, h3 { font-family: Poppins, Inter, system-ui, sans-serif; line-height: 1.25; }
+h1 { font-size: 1.75rem; margin: 0.5em 0; }
+h2 { font-size: 1.25rem; margin: 1.6em 0 0.5em; }
+
+a { color: var(--cyan-fonce); text-underline-offset: 2px; }
+a:hover { color: var(--noir); }
+
+/* Focus clairement visible au clavier */
+:focus-visible { outline: 3px solid var(--noir); outline-offset: 2px; box-shadow: 0 0 0 6px var(--jaune); }
+
+/* ---------- En-tête et menu ---------- */
+.entete { background: #fff; border-bottom: 4px solid var(--cyan); }
+.entete-contenu {
+    max-width: 1000px; margin: 0 auto; padding: 0.6rem 1rem;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem;
+}
+.logo { display: inline-flex; align-items: center; gap: 0.6rem; color: var(--noir); text-decoration: none; font-family: Poppins, Inter, sans-serif; font-weight: 700; font-size: 1.4rem; }
+.logo svg { display: block; }
+.menu { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; }
+.menu a { color: var(--noir); text-decoration: none; padding: 0.35rem 0.1rem; border-bottom: 3px solid transparent; }
+.menu a:hover { border-bottom-color: var(--cyan); }
+.menu a[aria-current="page"] { border-bottom-color: var(--magenta); font-weight: 600; }
+.menu form { display: inline; margin: 0; }
+
+main { max-width: 1000px; margin: 0 auto; padding: 1rem 1rem 2rem; }
+.pied { max-width: 1000px; margin: 0 auto; padding: 1rem; color: var(--noir); border-top: 1px solid var(--gris); font-size: 0.9rem; }
+
+/* ---------- Fil d'Ariane ---------- */
+.ariane ol { list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem; margin: 0.25rem 0 0; padding: 0; font-size: 0.9rem; }
+.ariane li + li::before { content: "›"; margin-right: 0.25rem; }
+.ariane [aria-current="page"] { font-weight: 600; }
+
+/* ---------- Messages : toujours un texte et un symbole, pas seulement une couleur ---------- */
+.message { margin: 1rem 0; padding: 0.7rem 1rem; border-left: 6px solid; border-radius: var(--rayon); }
+.message-succes { background: var(--cyan-pale); border-color: var(--cyan); }
+.message-attention { background: var(--magenta-pale); border-color: var(--magenta); }
+.resume-erreurs { background: var(--magenta-pale); border-left: 6px solid var(--magenta); padding: 0.4rem 1rem; margin: 1rem 0; border-radius: var(--rayon); }
+.erreur { display: block; color: var(--magenta-fonce); font-size: 0.92rem; margin-top: 0.25rem; font-weight: 600; }
+[aria-invalid="true"] { border: 2px solid var(--magenta-fonce) !important; }
+
+/* ---------- Formulaires ---------- */
+label { font-weight: 600; }
+input[type="text"], input[type="email"], input[type="password"], input[type="date"],
+input[type="search"], select, textarea {
+    width: 100%; max-width: 30rem; min-height: 2.75rem; padding: 0.5rem 0.65rem;
+    font: inherit; color: var(--noir); background: #fff;
+    border: 1px solid #6b6b6b; border-radius: var(--rayon);
+}
+input[type="checkbox"] { width: 1.25rem; height: 1.25rem; vertical-align: middle; }
+form[role="search"] { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin: 1rem 0; }
+form[role="search"] label { display: flex; flex-direction: column; gap: 0.25rem; }
+form[role="search"] input, form[role="search"] select { max-width: 14rem; }
+
+/* ---------- Boutons : 3 niveaux au maximum ---------- */
+/* 1. Principal : fond noir (17,4:1) */
+button {
+    min-height: 2.75rem; padding: 0.5rem 1.1rem; font: inherit; font-weight: 600; cursor: pointer;
+    color: #fff; background: var(--noir); border: 2px solid var(--noir); border-radius: var(--rayon);
+}
+button:hover:not(:disabled) { background: var(--cyan-fonce); border-color: var(--cyan-fonce); }
+button:disabled { opacity: 0.65; cursor: progress; }
+/* 2. Secondaire : contour noir (actions dans le menu, dans les tableaux, ajout de ligne) */
+.menu button, table button, #ajouter-ligne { color: var(--noir); background: #fff; }
+.menu button:hover:not(:disabled), table button:hover:not(:disabled), #ajouter-ligne:hover:not(:disabled) { color: #fff; }
+.menu button { min-height: 2.25rem; padding: 0.2rem 0.8rem; }
+/* 3. Tertiaire : simple lien (« Annuler », « Retour à la liste »), voir la règle « a » */
+
+/* ---------- Tableaux ---------- */
+table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 1rem 0; background: #fff; }
+th, td { text-align: left; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--gris); vertical-align: top; }
+thead th { background: var(--noir); color: #fff; white-space: nowrap; }
+thead th a { color: #fff; }
+tbody tr:nth-child(even) { background: #F4F2EA; }
+tfoot th { background: var(--cyan-pale); }
+
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 1.2rem; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+
+details { margin: 1rem 0; }
+summary { cursor: pointer; font-weight: 600; }
+
+/* ---------- Téléphone ---------- */
+@media (max-width: 640px) {
+    h1 { font-size: 1.4rem; }
+    .entete-contenu { padding: 0.5rem 0.75rem; }
+    .menu { gap: 0.1rem 0.75rem; }
+    .menu a { padding: 0.5rem 0.1rem; }
+    main { padding: 0.75rem; }
+    input[type="text"], input[type="email"], input[type="password"], input[type="date"],
+    input[type="search"], select, textarea { max-width: 100%; }
+    form[role="search"] input, form[role="search"] select { max-width: 100%; width: 100%; }
+    form[role="search"] label { width: 100%; }
+    dl { grid-template-columns: 1fr; gap: 0.1rem; }
+    dd { margin-bottom: 0.6rem; }
+    button { min-height: 2.9rem; }
+}

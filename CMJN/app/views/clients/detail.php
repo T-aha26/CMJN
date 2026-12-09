@@ -1,3 +1,4 @@
+<?= filAriane(['Clients' => urlListe('clients'), $client['name'] => null]) ?>
 <h1><?= e($client['name']) ?></h1>
 
 <dl>
@@ -12,7 +13,7 @@
     <?php if (aRole('gestionnaire', 'admin')): ?>
         | <a href="/clients/<?= (int) $client['id'] ?>/supprimer">Supprimer</a>
     <?php endif; ?>
-    | <a href="/clients">Retour à la liste</a>
+    | <a href="<?= e(urlListe('clients')) ?>">Retour à la liste</a>
 </p>
 
 <h2>Commandes</h2>

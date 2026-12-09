@@ -334,6 +334,7 @@ function pageFormulaireCommande(string $titre, string $action, array $data, arra
 // ---------- Liste ----------
 
 Flight::route('GET /commandes', function () {
+    memoriserListe('commandes');
     $parPage  = 10;
     $db       = Flight::db();
     $voitTout = aRole('gestionnaire', 'admin');
@@ -483,7 +484,7 @@ Flight::route('GET /commandes/@id:[0-9]+', function (string $id) {
 Flight::route('GET /commandes/@id:[0-9]+/modifier', function (string $id) {
     $commande = chargerCommandeAutorisee($id);
     if (!in_array($commande['status'], STATUTS_MODIFIABLES, true)) {
-        $_SESSION['flash'] = "Cette commande n'est plus modifiable.";
+        $_SESSION['flash_erreur'] = "Cette commande n'est plus modifiable.";
         Flight::redirect("/commandes/$id");
         return;
     }
@@ -507,7 +508,7 @@ Flight::route('GET /commandes/@id:[0-9]+/modifier', function (string $id) {
 Flight::route('POST /commandes/@id:[0-9]+/modifier', function (string $id) {
     $commande = chargerCommandeAutorisee($id);
     if (!in_array($commande['status'], STATUTS_MODIFIABLES, true)) {
-        $_SESSION['flash'] = "Cette commande n'est plus modifiable.";
+        $_SESSION['flash_erreur'] = "Cette commande n'est plus modifiable.";
         Flight::redirect("/commandes/$id");
         return;
     }
@@ -530,7 +531,7 @@ Flight::route('POST /commandes/@id:[0-9]+/statut', function (string $id) {
     $cible    = (string) (Flight::request()->data->getData()['status'] ?? '');
 
     if (!in_array($cible, TRANSITIONS_COMMANDE[$commande['status']] ?? [], true)) {
-        $_SESSION['flash'] = 'Ce changement de statut est impossible.';
+        $_SESSION['flash_erreur'] = 'Ce changement de statut est impossible.';
         Flight::redirect("/commandes/$id");
         return;
     }
@@ -551,7 +552,7 @@ Flight::route('POST /commandes/@id:[0-9]+/annuler', function (string $id) {
         page404();
     }
     if (!in_array($commande['status'], STATUTS_ANNULABLES, true)) {
-        $_SESSION['flash'] = 'Cette commande ne peut plus être annulée.';
+        $_SESSION['flash_erreur'] = 'Cette commande ne peut plus être annulée.';
         Flight::redirect("/commandes/$id");
         return;
     }
@@ -572,7 +573,7 @@ Flight::route('GET /commandes/@id:[0-9]+/supprimer', function (string $id) {
         return;
     }
     if (!in_array($commande['status'], STATUTS_SUPPRIMABLES, true)) {
-        $_SESSION['flash'] = 'Seule une commande en brouillon ou annulée peut être supprimée.';
+        $_SESSION['flash_erreur'] = 'Seule une commande en brouillon ou annulée peut être supprimée.';
         Flight::redirect("/commandes/$id");
         return;
     }
@@ -587,7 +588,7 @@ Flight::route('POST /commandes/@id:[0-9]+/supprimer', function (string $id) {
         return;
     }
     if (!in_array($commande['status'], STATUTS_SUPPRIMABLES, true)) {
-        $_SESSION['flash'] = 'Seule une commande en brouillon ou annulée peut être supprimée.';
+        $_SESSION['flash_erreur'] = 'Seule une commande en brouillon ou annulée peut être supprimée.';
         Flight::redirect("/commandes/$id");
         return;
     }

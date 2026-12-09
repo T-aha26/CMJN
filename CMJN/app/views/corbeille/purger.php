@@ -1,3 +1,4 @@
+<?= filAriane(['Corbeille' => '/corbeille', 'Suppression définitive' => null]) ?>
 <h1>Suppression définitive</h1>
 
 <p>Élément : <strong><?= e($element['nom']) ?></strong></p>

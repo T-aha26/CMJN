@@ -1,8 +1,7 @@
 INSERT INTO utilisateurs (id, name, email, password_hash, role) VALUES
-(1, 'Admin CMJN',        'admin@cmjn.test',        '$2y$10$4txAHCKSwOi7EtBHPHLGfu.Lf0SKP7WcXqr/ggz1M/enIb8NWkCwC', 'admin'),
-(2, 'Gestionnaire Demo', 'gestionnaire@cmjn.test', '$2y$10$rkj43tE6Ewos3.5p.q1SR./rxQ6vcufTBspwyGA8vFM9AZMeFM8TK', 'gestionnaire'),
-(3, 'Employé Demo',      'employe@cmjn.test',      '$$2y$10$Mjy.ocn09FWWQzTs7xaCrepn6jqfnM7ZYqUqg02s1CkqU3.GVCtTm', 'utilisateur');
-
+(1, 'Admin CMJN',        'admin@cmjn.test',        '$2y$10$H.8URjLv.v35hIEffv1wFO4bZ8ieWkz8JyyrWZANUiRyl7hQxg2r2', 'admin'),
+(2, 'Gestionnaire Demo', 'gestionnaire@cmjn.test', '$2y$10$PZ2OcTBQs3j7meYPt.nssOB5ql/bE2A7fZnqp9O2PkNg9op0Vn41G', 'gestionnaire'),
+(3, 'Employé Demo',      'employe@cmjn.test',      '$2y$10$.ERhBaB1P2tmjzaWaugW5uXeSGU.5hyQkUzAiVY0AJgn9Ykz2D4RS', 'utilisateur');
 INSERT INTO categories (id, name, description) VALUES
 (1, 'Impression et photocopie', 'Pages A4 et A3, noir et blanc ou couleur'),
 (2, 'Reliure',                  'Spirale, thermocollée'),

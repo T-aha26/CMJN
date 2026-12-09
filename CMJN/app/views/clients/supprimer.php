@@ -1,3 +1,4 @@
+<?= filAriane(['Clients' => urlListe('clients'), $client['name'] => '/clients/' . (int) $client['id'], 'Supprimer' => null]) ?>
 <h1>Supprimer le client</h1>
 
 <?php if ($actives > 0): ?>

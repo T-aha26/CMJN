@@ -113,7 +113,7 @@ Flight::route('POST /corbeille/@type:[a-z]+/@id:[0-9]+/purger', function (string
 
     $n = liensBloquants($type, (int) $id);
     if ($n > 0) {
-        $_SESSION['flash'] = messageBlocage($type, $n);
+        $_SESSION['flash_erreur'] = messageBlocage($type, $n);
         Flight::redirect('/corbeille');
         return;
     }

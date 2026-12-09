@@ -1,3 +1,4 @@
+<?= filAriane(['Clients' => urlListe('clients'), $titre => null]) ?>
 <h1><?= e($titre) ?></h1>
 
 <?= resumeErreurs($erreurs) ?>
@@ -42,6 +43,6 @@
     </p>
     <p>
         <button type="submit">Enregistrer</button>
-        <a href="/clients">Annuler</a>
+        <a href="<?= e(urlListe('clients')) ?>">Annuler</a>
     </p>
 </form>

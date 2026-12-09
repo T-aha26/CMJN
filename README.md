@@ -1,6 +1,7 @@
 # CMJN
 
-Application web de gestion d'une imprimerie de quartier (Cyan, Magenta, Jaune, Noir).
+Application web de gestion d'une imprimerie de quartier (Cyan, Magenta, Jaune, Noir) :
+clients, catalogue, commandes à plusieurs lignes, tableau de bord.
 Projet en binôme, ITUniversity, décembre 2026.
 
 ## Prérequis
@@ -28,22 +29,35 @@ php -S localhost:8000 -t public
 
 Puis ouvrir http://localhost:8000
 
+Pour afficher les erreurs PHP pendant le développement : `CMJN_DEBUG=1 php -S localhost:8000 -t public`
+(sous PowerShell : `$env:CMJN_DEBUG=1; php -S localhost:8000 -t public`).
+Sans cette variable, l'utilisateur ne voit jamais de trace technique.
+
 ## Comptes de démonstration
 
 Mot de passe commun : `Demo1234!`
 
-| Rôle | E-mail |
-|---|---|
-| Administrateur | admin@cmjn.test |
-| Gestionnaire | gestionnaire@cmjn.test |
-| Utilisateur | employe@cmjn.test |
+| Rôle | E-mail | Peut |
+|---|---|---|
+| Administrateur | admin@cmjn.test | Tout, y compris la corbeille et la suppression définitive |
+| Gestionnaire | gestionnaire@cmjn.test | Clients, produits, toutes les commandes, annulation, suppression |
+| Utilisateur | employe@cmjn.test | Créer un client, saisir ses propres commandes, lire le catalogue |
+
+Un nouveau compte créé par l'inscription reçoit le rôle « utilisateur ».
+
+## Fonctions
+
+Inscription et connexion, rôles, clients, produits et catégories, commandes avec lignes et total recalculé,
+tri, recherche et filtres (statut, catégorie, dates), suppression logique et corbeille,
+tableau de bord (commandes du jour, chiffre d'affaires, graphique), profil et changement de mot de passe.
 
 ## Structure
 
-- `public/index.php` : point d'entrée
-- `app/` : routes, authentification, vues
-- `database/` : schéma, jeu de données, script de création
-- `docs/` : modèle de données, maquettes
+- `public/index.php` : point d'entrée ; `public/css/app.css` : feuille de style
+- `app/` : routes (`auth`, `clients`, `produits`, `commandes`, `corbeille`, `tableau`, `profil`), `helpers.php`
+- `app/views/` : vues PHP
+- `database/` : `schema.sql`, `seed.sql`, `init.php`
+- `docs/` : modèle de données, charte graphique, maquettes
 
 ## Règles de travail
 
