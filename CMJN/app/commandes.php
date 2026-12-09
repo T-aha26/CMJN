@@ -125,19 +125,19 @@ function validerCommande(array $in, array $prixConserves, bool $creation): array
         $clientOk = (bool) $stmt->fetchColumn();
     }
     if (!$clientOk) {
-        $erreurs[] = 'Choisissez un client valide.';
+        $erreurs['customer_id'] = 'Choisissez un client valide.';
     }
 
     // Échéance
     $d = DateTime::createFromFormat('!Y-m-d', $data['due_date']);
     if (!$d || $d->format('Y-m-d') !== $data['due_date']) {
-        $erreurs[] = "La date d'échéance est obligatoire.";
+        $erreurs['due_date'] = "La date d'échéance est obligatoire.";
     } elseif ($creation && $data['due_date'] < date('Y-m-d')) {
-        $erreurs[] = "La date d'échéance ne peut pas être dans le passé.";
+        $erreurs['due_date'] = "La date d'échéance ne peut pas être dans le passé.";
     }
 
     if (mb_strlen($data['note']) > 500) {
-        $erreurs[] = 'La note est limitée à 500 caractères.';
+        $erreurs['note'] = 'La note est limitée à 500 caractères.';
     }
 
     // Lignes : le catalogue est chargé en UNE requête (pas une requête par ligne)
@@ -150,7 +150,7 @@ function validerCommande(array $in, array $prixConserves, bool $creation): array
     $saisie = [];
     $lignes = [];
     $nbSaisies = 0;
-    foreach (($in['lignes'] ?? []) as $i => $l) {
+    foreach (($in['lignes'] ?? []) as $l) {
         if (!is_array($l)) {
             continue;
         }
@@ -158,35 +158,35 @@ function validerCommande(array $in, array $prixConserves, bool $creation): array
         $qte = trim((string) ($l['quantity'] ?? ''));
         $opt = trim((string) ($l['option_note'] ?? ''));
         $saisie[] = ['product_id' => $pid, 'quantity' => $qte, 'option_note' => $opt];
+        $pos = count($saisie) - 1;   // position de la ligne dans le formulaire = clé d'erreur
 
         if ($pid === '' && $qte === '' && $opt === '') {
             continue;   // ligne vide ignorée
         }
         $nbSaisies++;
-        $num = (int) $i + 1;
 
         if (!ctype_digit($pid) || !isset($catalogue[(int) $pid])) {
-            $erreurs[] = "Ligne $num : choisissez un produit.";
+            $erreurs["ligne_$pos"] = 'Choisissez un produit.';
             continue;
         }
         $p = $catalogue[(int) $pid];
 
         $q = str_replace(',', '.', $qte);
         if (!is_numeric($q) || (float) $q <= 0 || (float) $q > 100000) {
-            $erreurs[] = "Ligne $num : la quantité doit être un nombre supérieur à 0 (100 000 maximum).";
+            $erreurs["ligne_$pos"] = 'La quantité doit être un nombre supérieur à 0 (100 000 maximum).';
             continue;
         }
         $q = (float) $q;
         if ($p['unit'] !== 'm2' && floor($q) != $q) {
-            $erreurs[] = "Ligne $num : la quantité doit être un nombre entier pour ce produit.";
+            $erreurs["ligne_$pos"] = 'La quantité doit être un nombre entier pour ce produit.';
             continue;
         }
         if (!$p['is_active'] && !isset($prixConserves[(int) $pid])) {
-            $erreurs[] = "Ligne $num : ce produit n'est plus disponible.";
+            $erreurs["ligne_$pos"] = "Ce produit n'est plus disponible.";
             continue;
         }
         if (mb_strlen($opt) > 200) {
-            $erreurs[] = "Ligne $num : l'option est limitée à 200 caractères.";
+            $erreurs["ligne_$pos"] = "L'option est limitée à 200 caractères.";
             continue;
         }
 
@@ -202,15 +202,15 @@ function validerCommande(array $in, array $prixConserves, bool $creation): array
     }
 
     if ($nbSaisies === 0) {
-        $erreurs[] = 'Ajoutez au moins une ligne à la commande.';
+        $erreurs['lignes'] = 'Ajoutez au moins une ligne à la commande.';
     }
     if ($nbSaisies > LIGNES_MAX) {
-        $erreurs[] = 'Une commande est limitée à ' . LIGNES_MAX . ' lignes.';
+        $erreurs['lignes'] = 'Une commande est limitée à ' . LIGNES_MAX . ' lignes.';
     }
 
     return ['data' => $data, 'saisie' => $saisie, 'lignes' => $lignes, 'erreurs' => $erreurs];
 }
-
+   
 // Le total est TOUJOURS recalculé depuis les lignes, jamais saisi
 function recalculerTotal(int $idCommande): void
 {

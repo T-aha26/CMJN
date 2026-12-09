@@ -48,3 +48,34 @@ function dateFr(?string $iso): string
     $d = DateTime::createFromFormat('Y-m-d', substr($iso, 0, 10));
     return $d ? $d->format('d/m/Y') : '—';
 }
+
+// ---------- Aides pour les formulaires (étape 4) ----------
+
+// Bandeau récapitulatif en haut du formulaire (vide s'il n'y a pas d'erreur)
+function resumeErreurs(array $erreurs): string
+{
+    if (!$erreurs) {
+        return '';
+    }
+    $n = count($erreurs);
+    return '<div role="alert" class="resume-erreurs"><p><strong>'
+        . ($n === 1 ? '1 erreur' : $n . ' erreurs')
+        . '</strong> dans le formulaire : corrigez les champs signalés ci-dessous.</p></div>';
+}
+
+// Message d'erreur sous le champ concerné (vide si le champ est valide)
+function erreurChamp(array $erreurs, string $champ): string
+{
+    if (!isset($erreurs[$champ])) {
+        return '';
+    }
+    return '<span class="erreur" id="erreur-' . e($champ) . '">Erreur : ' . e($erreurs[$champ]) . '</span>';
+}
+
+// Attributs du champ en erreur : lus par les lecteurs d'écran, bordure visible
+function attrErreur(array $erreurs, string $champ): string
+{
+    return isset($erreurs[$champ])
+        ? ' aria-invalid="true" aria-describedby="erreur-' . e($champ) . '"'
+        : '';
+}

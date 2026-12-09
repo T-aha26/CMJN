@@ -32,13 +32,15 @@ function validerClient(array $in): array
     if (!in_array($data['type'], TYPES_CLIENT, true)) {
         $erreurs['type'] = 'Le type de client est invalide.';
     }
-    if ($data['email'] !== '' && !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+    if ($data['email'] !== '' && (!filter_var($data['email'], FILTER_VALIDATE_EMAIL) || mb_strlen($data['email']) > 150)) {
         $erreurs['email'] = "L'adresse e-mail est invalide.";
     }
     if ($data['phone'] !== '' && !preg_match('/^[0-9 +().-]{6,20}$/', $data['phone'])) {
         $erreurs['phone'] = 'Le numéro de téléphone est invalide.';
     }
-
+    if (mb_strlen($data['address']) > 200) {
+        $erreurs['address'] = "L'adresse est limitée à 200 caractères.";
+    }
     return [$data, $erreurs];
 }
 

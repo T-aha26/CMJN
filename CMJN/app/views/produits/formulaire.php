@@ -1,15 +1,6 @@
 <h1><?= e($titre) ?></h1>
 
-<?php if ($erreurs): ?>
-    <div role="alert">
-        <p>Le formulaire contient des erreurs :</p>
-        <ul>
-            <?php foreach ($erreurs as $message): ?>
-                <li><?= e($message) ?></li>
-            <?php endforeach; ?>
-        </ul>
-    </div>
-<?php endif; ?>
+<?= resumeErreurs($erreurs) ?>
 
 <?php if (empty($categories)): ?>
     <p>Aucune catégorie n'existe : il faut en créer une avant d'ajouter un produit.</p>
@@ -18,11 +9,12 @@
     <p>
         <label for="name">Nom *</label><br>
         <input id="name" name="name" type="text" maxlength="100" required
-               value="<?= e($produit['name']) ?>">
+               value="<?= e($produit['name']) ?>"<?= attrErreur($erreurs, 'name') ?>>
+        <?= erreurChamp($erreurs, 'name') ?>
     </p>
     <p>
         <label for="category_id">Catégorie *</label><br>
-        <select id="category_id" name="category_id" required>
+        <select id="category_id" name="category_id" required<?= attrErreur($erreurs, 'category_id') ?>>
             <option value="">— Choisir —</option>
             <?php foreach ($categories as $c): ?>
                 <option value="<?= (int) $c['id'] ?>"
@@ -31,21 +23,25 @@
                 </option>
             <?php endforeach; ?>
         </select>
+        <?= erreurChamp($erreurs, 'category_id') ?>
     </p>
     <p>
         <label for="unit">Unité *</label><br>
-        <select id="unit" name="unit">
+        <select id="unit" name="unit" required<?= attrErreur($erreurs, 'unit') ?>>
             <?php foreach (UNITES_PRODUIT as $valeur => $libelle): ?>
                 <option value="<?= e($valeur) ?>" <?= $produit['unit'] === $valeur ? 'selected' : '' ?>>
                     <?= e($libelle) ?>
                 </option>
             <?php endforeach; ?>
         </select>
+        <?= erreurChamp($erreurs, 'unit') ?>
     </p>
     <p>
         <label for="unit_price">Prix unitaire (Ar) *</label><br>
         <input id="unit_price" name="unit_price" type="text" inputmode="numeric" required
-               value="<?= e((string) $produit['unit_price']) ?>">
+               maxlength="8" pattern="[0-9]{1,8}"
+               value="<?= e((string) $produit['unit_price']) ?>"<?= attrErreur($erreurs, 'unit_price') ?>>
+        <?= erreurChamp($erreurs, 'unit_price') ?>
     </p>
     <p>
         <input id="is_active" name="is_active" type="checkbox" value="1"
