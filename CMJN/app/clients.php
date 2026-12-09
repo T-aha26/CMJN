@@ -56,6 +56,17 @@ function donneesSql(array $d): array
     ];
 }
 
+// Nombre de commandes « en cours » du client (ni livrées, ni annulées, ni supprimées)
+function commandesActivesClient(int $id): int
+{
+    $stmt = Flight::db()->prepare(
+        "SELECT COUNT(*) FROM commandes
+         WHERE customer_id = :id AND deleted_at IS NULL AND status NOT IN ('livree', 'annulee')"
+    );
+    $stmt->execute([':id' => $id]);
+    return (int) $stmt->fetchColumn();
+}
+
 function pageFormulaire(string $titre, string $action, array $client, array $erreurs): void
 {
     Flight::render('clients/formulaire', [
@@ -202,13 +213,22 @@ Flight::route('GET /clients/@id:[0-9]+/supprimer', function (string $id) {
         page404();
         return;
     }
-    Flight::render('clients/supprimer', ['client' => $client], 'content');
+        Flight::render('clients/supprimer', [
+        'client'  => $client,
+        'actives' => commandesActivesClient((int) $id),
+    ], 'content');
     Flight::render('layout', ['title' => 'Supprimer le client']);
 })->addMiddleware($gestionnaire);
 
 Flight::route('POST /clients/@id:[0-9]+/supprimer', function (string $id) {
     if (!trouverClient((int) $id)) {
         page404();
+        return;
+    }
+        // Règle : on ne supprime pas un client qui a des commandes en cours
+    if (commandesActivesClient((int) $id) > 0) {
+        $_SESSION['flash'] = 'Suppression impossible : ce client a des commandes en cours.';
+        Flight::redirect("/clients/$id");
         return;
     }
 

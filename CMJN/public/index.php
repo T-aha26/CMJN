@@ -34,5 +34,6 @@ require __DIR__ . '/../app/auth.php';
 require __DIR__ . '/../app/clients.php';
 require __DIR__ . '/../app/produits.php';
 require __DIR__ . '/../app/commandes.php';
+require __DIR__ . '/../app/corbeille.php';
 Flight::set('flight.handle_errors', false);
 Flight::start();

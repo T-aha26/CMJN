@@ -19,6 +19,8 @@ const TRANSITIONS_COMMANDE = [
 const STATUTS_MODIFIABLES = ['brouillon', 'en_attente'];
 const STATUTS_ANNULABLES  = ['brouillon', 'en_attente', 'en_production', 'prete'];
 const LIGNES_MAX          = 50;
+const STATUTS_SUPPRIMABLES = ['brouillon', 'annulee'];
+
 
 $connecteCmd = exigerConnexion();
 $gestionCmd  = exigerRole('gestionnaire', 'admin');
@@ -515,4 +517,40 @@ Flight::route('POST /commandes/@id:[0-9]+/annuler', function (string $id) {
 
     $_SESSION['flash'] = 'Commande annulée.';
     Flight::redirect("/commandes/$id");
+})->addMiddleware($gestionCmd);
+
+// ---------- Suppression logique avec confirmation : gestionnaire et admin ----------
+
+Flight::route('GET /commandes/@id:[0-9]+/supprimer', function (string $id) {
+    $commande = trouverCommande((int) $id);
+    if (!$commande) {
+        page404();
+        return;
+    }
+    if (!in_array($commande['status'], STATUTS_SUPPRIMABLES, true)) {
+        $_SESSION['flash'] = 'Seule une commande en brouillon ou annulée peut être supprimée.';
+        Flight::redirect("/commandes/$id");
+        return;
+    }
+    Flight::render('commandes/supprimer', ['commande' => $commande], 'content');
+    Flight::render('layout', ['title' => 'Supprimer la commande']);
+})->addMiddleware($gestionCmd);
+
+Flight::route('POST /commandes/@id:[0-9]+/supprimer', function (string $id) {
+    $commande = trouverCommande((int) $id);
+    if (!$commande) {
+        page404();
+        return;
+    }
+    if (!in_array($commande['status'], STATUTS_SUPPRIMABLES, true)) {
+        $_SESSION['flash'] = 'Seule une commande en brouillon ou annulée peut être supprimée.';
+        Flight::redirect("/commandes/$id");
+        return;
+    }
+
+    $stmt = Flight::db()->prepare("UPDATE commandes SET deleted_at = datetime('now') WHERE id = :id");
+    $stmt->execute([':id' => (int) $id]);
+
+    $_SESSION['flash'] = 'Commande supprimée.';
+    Flight::redirect('/commandes');
 })->addMiddleware($gestionCmd);

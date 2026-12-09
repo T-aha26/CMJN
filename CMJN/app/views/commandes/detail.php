@@ -42,6 +42,9 @@
     <?php if ($modifiable): ?>
         <a href="/commandes/<?= (int) $commande['id'] ?>/modifier">Modifier</a> |
     <?php endif; ?>
+        <?php if (aRole('gestionnaire', 'admin') && in_array($commande['status'], STATUTS_SUPPRIMABLES, true)): ?>
+        <a href="/commandes/<?= (int) $commande['id'] ?>/supprimer">Supprimer</a> |
+    <?php endif; ?>
     <a href="/commandes">Retour à la liste</a>
 </p>
 

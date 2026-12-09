@@ -186,3 +186,29 @@ Flight::route('POST /produits/@id:[0-9]+/modifier', function (string $id) {
     $_SESSION['flash'] = 'Produit modifié avec succès.';
     Flight::redirect("/produits/$id");
 })->addMiddleware($ecriture);
+
+// ---------- Suppression logique avec confirmation : gestionnaire et admin ----------
+
+Flight::route('GET /produits/@id:[0-9]+/supprimer', function (string $id) {
+    $produit = trouverProduit((int) $id);
+    if (!$produit) {
+        page404();
+        return;
+    }
+    Flight::render('produits/supprimer', ['produit' => $produit], 'content');
+    Flight::render('layout', ['title' => 'Supprimer le produit']);
+})->addMiddleware($ecriture);
+
+Flight::route('POST /produits/@id:[0-9]+/supprimer', function (string $id) {
+    if (!trouverProduit((int) $id)) {
+        page404();
+        return;
+    }
+
+    // Suppression logique : les lignes de commande gardent leur prix copié et leur produit
+    $stmt = Flight::db()->prepare("UPDATE produits SET deleted_at = datetime('now') WHERE id = :id");
+    $stmt->execute([':id' => (int) $id]);
+
+    $_SESSION['flash'] = 'Produit supprimé.';
+    Flight::redirect('/produits');
+})->addMiddleware($ecriture);
