@@ -16,5 +16,8 @@
     </p>
     <p><button type="submit">Se connecter</button></p>
 </form>
+<p>
+    <a href="/mot-de-passe-oublie">Mot de passe oublié ?</a>
+</p>
 
 <p>Pas encore de compte ? <a href="/inscription">S'inscrire</a></p>

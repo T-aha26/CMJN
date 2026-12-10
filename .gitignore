@@ -3,3 +3,5 @@
 database/cmjn.db
 vendor/
 *.db
+/storage/
+**/storage/

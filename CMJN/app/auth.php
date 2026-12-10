@@ -208,3 +208,290 @@ Flight::route('POST /deconnexion', function () {
     session_destroy();
     rediriger('/');
 });
+
+
+function autoriserTentativeReinitialisation(PDO $db, string $cle): bool
+{
+    $maximum = 3;
+    $duree = 900; // 15 minutes
+    $maintenant = time();
+
+    $stmt = $db->prepare(
+        'SELECT attempts, window_started_at
+         FROM password_reset_rate_limits
+         WHERE rate_key = :cle'
+    );
+    $stmt->execute([':cle' => $cle]);
+    $limite = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($limite && ($maintenant - (int) $limite['window_started_at']) < $duree) {
+        if ((int) $limite['attempts'] >= $maximum) {
+            return false;
+        }
+
+        $update = $db->prepare(
+            'UPDATE password_reset_rate_limits
+             SET attempts = attempts + 1
+             WHERE rate_key = :cle'
+        );
+        $update->execute([':cle' => $cle]);
+
+        return true;
+    }
+
+    $insert = $db->prepare(
+        'INSERT INTO password_reset_rate_limits
+            (rate_key, attempts, window_started_at)
+         VALUES (:cle, 1, :debut)
+         ON CONFLICT(rate_key) DO UPDATE SET
+            attempts = 1,
+            window_started_at = excluded.window_started_at'
+    );
+    $insert->execute([
+        ':cle' => $cle,
+        ':debut' => $maintenant,
+    ]);
+
+    return true;
+}
+
+
+// ---------- Mot de passe oublié ----------
+
+
+// ---------- Mot de passe oublié ----------
+
+Flight::route('GET /mot-de-passe-oublie', function () {
+    if (utilisateurCourant()) {
+        rediriger('/clients');
+    }
+
+    pageAuth('mot-de-passe-oublie', 'Mot de passe oublié', [
+        'email' => ''
+    ], []);
+});
+
+Flight::route('POST /mot-de-passe-oublie', function () {
+    if (utilisateurCourant()) {
+        rediriger('/clients');
+    }
+
+    $in = Flight::request()->data->getData();
+    $email = strtolower(trim((string) ($in['email'] ?? '')));
+
+    $message = 'Si un compte correspond à cette adresse, un lien de réinitialisation sera envoyé.';
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 150) {
+        $_SESSION['flash'] = $message;
+        rediriger('/mot-de-passe-oublie');
+    }
+
+    $db = Flight::db();
+
+    // Limitation par adresse e-mail et adresse IP
+    $ip = $_SERVER['REMOTE_ADDR'] ?? 'inconnue';
+
+    $cles = [
+        hash('sha256', 'email:' . $email),
+        hash('sha256', 'ip:' . $ip),
+    ];
+
+    foreach ($cles as $cle) {
+        if (!autoriserTentativeReinitialisation($db, $cle)) {
+            $_SESSION['flash'] = $message;
+            rediriger('/mot-de-passe-oublie');
+        }
+    }
+
+    $stmt = $db->prepare(
+        'SELECT id FROM utilisateurs
+         WHERE email = :email
+         AND is_active = 1
+         AND deleted_at IS NULL'
+    );
+    $stmt->execute([':email' => $email]);
+    $utilisateur = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($utilisateur) {
+        $token = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $token);
+        $expiration = gmdate('Y-m-d H:i:s', time() + 1800);
+
+        // Invalider les anciens liens non utilisés
+        $ancien = $db->prepare(
+            'UPDATE password_reset_tokens
+             SET used_at = datetime(\'now\')
+             WHERE user_id = :user_id AND used_at IS NULL'
+        );
+        $ancien->execute([':user_id' => $utilisateur['id']]);
+
+        // Enregistrer uniquement l'empreinte du nouveau jeton
+        $insert = $db->prepare(
+            'INSERT INTO password_reset_tokens
+                (user_id, token_hash, expires_at)
+             VALUES (:user_id, :token_hash, :expires_at)'
+        );
+
+        $insert->execute([
+            ':user_id' => $utilisateur['id'],
+            ':token_hash' => $tokenHash,
+            ':expires_at' => $expiration,
+        ]);
+
+        // Envoi simulé dans un fichier privé
+        $dossier = dirname(__DIR__) . '/storage';
+
+        if (!is_dir($dossier) && !mkdir($dossier, 0700, true) && !is_dir($dossier)) {
+            throw new RuntimeException("Impossible de créer le dossier de stockage.");
+        }
+
+        $lien = 'http://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')
+            . '/reinitialiser-mot-de-passe?token=' . urlencode($token);
+
+        $contenu = '[' . gmdate('Y-m-d H:i:s') . '] '
+            . 'Destinataire : ' . $email . PHP_EOL
+            . 'Lien : ' . $lien . PHP_EOL
+            . '----------------------------------------' . PHP_EOL;
+
+        $fichier = $dossier . '/mail.log';
+
+        if (file_put_contents($fichier, $contenu, FILE_APPEND | LOCK_EX) === false) {
+            throw new RuntimeException("Impossible d'enregistrer le courrier simulé.");
+        }
+    }
+
+    $_SESSION['flash'] = $message;
+    rediriger('/mot-de-passe-oublie');
+});
+
+
+// ---------- Affichage du formulaire de réinitialisation ----------
+
+Flight::route('GET /reinitialiser-mot-de-passe', function () {
+    $token = (string) ($_GET['token'] ?? '');
+
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+        $_SESSION['flash_erreur'] = 'Ce lien est invalide ou a expiré.';
+        rediriger('/mot-de-passe-oublie');
+    }
+
+    $stmt = Flight::db()->prepare(
+        'SELECT id FROM password_reset_tokens
+         WHERE token_hash = :hash
+         AND used_at IS NULL
+         AND expires_at > datetime(\'now\')'
+    );
+
+    $stmt->execute([
+        ':hash' => hash('sha256', $token),
+    ]);
+
+    $jeton = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$jeton) {
+        $_SESSION['flash_erreur'] = 'Ce lien est invalide ou a expiré.';
+        rediriger('/mot-de-passe-oublie');
+    }
+
+    pageAuth(
+        'reinitialiser-mot-de-passe',
+        'Réinitialiser le mot de passe',
+        ['token' => $token],
+        []
+    );
+});
+
+
+// ---------- Enregistrement du nouveau mot de passe ----------
+
+Flight::route('POST /reinitialiser-mot-de-passe', function () {
+    $in = Flight::request()->data->getData();
+
+    $token = (string) ($in['token'] ?? '');
+    $mdp = (string) ($in['password'] ?? '');
+    $confirmation = (string) ($in['password_confirm'] ?? '');
+
+    $erreurs = [];
+
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+        $_SESSION['flash_erreur'] = 'Ce lien est invalide ou a expiré.';
+        rediriger('/mot-de-passe-oublie');
+    }
+
+    if (mb_strlen($mdp) < MDP_MIN) {
+        $erreurs['password'] = 'Le mot de passe doit contenir au moins ' . MDP_MIN . ' caractères.';
+    } elseif (strlen($mdp) > MDP_MAX_OCTETS) {
+        $erreurs['password'] = 'Le mot de passe est trop long (' . MDP_MAX_OCTETS . ' octets maximum).';
+    } elseif ($mdp !== $confirmation) {
+        $erreurs['password_confirm'] = 'Les deux mots de passe ne correspondent pas.';
+    }
+
+    if ($erreurs) {
+        pageAuth(
+            'reinitialiser-mot-de-passe',
+            'Réinitialiser le mot de passe',
+            ['token' => $token],
+            $erreurs
+        );
+        return;
+    }
+
+    $db = Flight::db();
+
+    try {
+        $db->beginTransaction();
+
+        $stmt = $db->prepare(
+            'SELECT id, user_id FROM password_reset_tokens
+             WHERE token_hash = :hash
+             AND used_at IS NULL
+             AND expires_at > datetime(\'now\')'
+        );
+
+        $stmt->execute([
+            ':hash' => hash('sha256', $token),
+        ]);
+
+        $jeton = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$jeton) {
+            $db->rollBack();
+            $_SESSION['flash_erreur'] = 'Ce lien est invalide ou a expiré.';
+            rediriger('/mot-de-passe-oublie');
+        }
+
+        $update = $db->prepare(
+            'UPDATE utilisateurs
+             SET password_hash = :hash
+             WHERE id = :user_id'
+        );
+
+        $update->execute([
+            ':hash' => password_hash($mdp, PASSWORD_DEFAULT),
+            ':user_id' => $jeton['user_id'],
+        ]);
+
+        // Invalider tous les liens de réinitialisation de ce compte
+        $utiliser = $db->prepare(
+            'UPDATE password_reset_tokens
+             SET used_at = datetime(\'now\')
+             WHERE user_id = :user_id AND used_at IS NULL'
+        );
+
+        $utiliser->execute([
+            ':user_id' => $jeton['user_id'],
+        ]);
+
+        $db->commit();
+
+        $_SESSION['flash'] = 'Votre mot de passe a été modifié avec succès.';
+        rediriger('/connexion');
+
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        throw $e;
+    }
+});
