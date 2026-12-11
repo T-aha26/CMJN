@@ -1,7 +1,9 @@
-INSERT INTO utilisateurs (id, name, email, password_hash, role) VALUES
-(1, 'Admin CMJN',        'admin@cmjn.test',        '$2y$10$H.8URjLv.v35hIEffv1wFO4bZ8ieWkz8JyyrWZANUiRyl7hQxg2r2', 'admin'),
-(2, 'Gestionnaire Demo', 'gestionnaire@cmjn.test', '$2y$10$PZ2OcTBQs3j7meYPt.nssOB5ql/bE2A7fZnqp9O2PkNg9op0Vn41G', 'gestionnaire'),
-(3, 'Employé Demo',      'employe@cmjn.test',      '$2y$10$.ERhBaB1P2tmjzaWaugW5uXeSGU.5hyQkUzAiVY0AJgn9Ykz2D4RS', 'utilisateur');
+
+INSERT INTO utilisateurs (id, name, email, password_hash, role, email_verified_at) VALUES
+(1, 'Admin CMJN',        'admin@cmjn.test',        '$2y$10$H.8URjLv.v35hIEffv1wFO4bZ8ieWkz8JyyrWZANUiRyl7hQxg2r2', 'admin',        datetime('now')),
+(2, 'Gestionnaire Demo', 'gestionnaire@cmjn.test', '$2y$10$PZ2OcTBQs3j7meYPt.nssOB5ql/bE2A7fZnqp9O2PkNg9op0Vn41G', 'gestionnaire', datetime('now')),
+(3, 'Employé Demo',      'employe@cmjn.test',      '$2y$10$.ERhBaB1P2tmjzaWaugW5uXeSGU.5hyQkUzAiVY0AJgn9Ykz2D4RS', 'utilisateur',  datetime('now'));
+
 INSERT INTO categories (id, name, description) VALUES
 (1, 'Impression et photocopie', 'Pages A4 et A3, noir et blanc ou couleur'),
 (2, 'Reliure',                  'Spirale, thermocollée'),
