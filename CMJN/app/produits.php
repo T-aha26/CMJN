@@ -209,6 +209,7 @@ Flight::route('POST /produits/@id:[0-9]+/supprimer', function (string $id) {
     // Suppression logique : les lignes de commande gardent leur prix copié et leur produit
     $stmt = Flight::db()->prepare("UPDATE produits SET deleted_at = datetime('now') WHERE id = :id");
     $stmt->execute([':id' => (int) $id]);
+    journaliserAction('suppression_logique', 'produit', (int) $id);
 
     $_SESSION['flash'] = 'Produit supprimé.';
     Flight::redirect('/produits');

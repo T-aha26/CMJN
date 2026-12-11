@@ -236,6 +236,7 @@ Flight::route('POST /clients/@id:[0-9]+/supprimer', function (string $id) {
     // Suppression logique : la ligne reste en base
     $stmt = Flight::db()->prepare("UPDATE clients SET deleted_at = datetime('now') WHERE id = :id");
     $stmt->execute([':id' => (int) $id]);
+    journaliserAction('suppression_logique', 'client', (int) $id);
 
     $_SESSION['flash'] = 'Client supprimé.';
     Flight::redirect('/clients');

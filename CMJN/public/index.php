@@ -41,6 +41,7 @@ require __DIR__ . '/../app/commandes.php';
 require __DIR__ . '/../app/corbeille.php';
 require __DIR__ . '/../app/tableau.php';
 require __DIR__ . '/../app/profil.php';
+require __DIR__ . '/../app/admin.php';
 Flight::set('flight.handle_errors', false);
 
 // Toute exception non prévue : page d'erreur simple (code 500), détail dans le journal

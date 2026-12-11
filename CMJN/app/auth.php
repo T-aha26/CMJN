@@ -381,14 +381,18 @@ Flight::route('POST /connexion', function () {
         $ok = false;
     }
 
-    if (!$ok) {
-        $t['n']++;
-        $_SESSION['tentatives'] = $t;
-        // Même message que l'e-mail existe ou non : on ne révèle rien
-        pageAuth('connexion', 'Connexion', ['email' => $email],
-                 ['general' => 'E-mail ou mot de passe incorrect.']);
-        return;
-    }
+   if (!$ok) {
+    $t['n']++;
+    $_SESSION['tentatives'] = $t;
+
+    // On ne stocke ni l'e-mail saisi ni le mot de passe.
+    journaliserAction('connexion_echouee', 'authentification');
+
+    // Même message que l'e-mail existe ou non : on ne révèle rien.
+    pageAuth('connexion', 'Connexion', ['email' => $email],
+             ['general' => 'E-mail ou mot de passe incorrect.']);
+    return;
+}
 if (empty($u['email_verified_at'])) {
     pageAuth('connexion', 'Connexion', ['email' => $email], [
         'general' => 'Veuillez vérifier votre adresse e-mail avant de vous connecter.'

@@ -104,3 +104,32 @@ function urlListe(string $nom): string
     $url = $_SESSION['liste_' . $nom] ?? '';
     return (is_string($url) && str_starts_with($url, '/' . $nom)) ? $url : '/' . $nom;
 }
+
+// ---------- Journal des actions sensibles (étape 3) ----------
+
+function journaliserAction(
+    string $action,
+    string $entity,
+    ?int $entityId = null,
+    ?int $userId = null
+): void {
+    // Si aucun utilisateur n'est fourni, on récupère l'utilisateur connecté.
+    if ($userId === null && function_exists('utilisateurCourant')) {
+        $utilisateur = utilisateurCourant();
+        if ($utilisateur) {
+            $userId = (int) $utilisateur['id'];
+        }
+    }
+
+    $stmt = Flight::db()->prepare(
+        'INSERT INTO journal_actions (user_id, action, entity, entity_id)
+         VALUES (:user_id, :action, :entity, :entity_id)'
+    );
+
+    $stmt->execute([
+        ':user_id'  => $userId,
+        ':action'   => $action,
+        ':entity'   => $entity,
+        ':entity_id'=> $entityId,
+    ]);
+}

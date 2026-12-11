@@ -559,6 +559,7 @@ Flight::route('POST /commandes/@id:[0-9]+/annuler', function (string $id) {
 
     $stmt = Flight::db()->prepare("UPDATE commandes SET status = 'annulee' WHERE id = :id");
     $stmt->execute([':id' => (int) $id]);
+    journaliserAction('suppression_logique', 'commande', (int) $id);
 
     $_SESSION['flash'] = 'Commande annulée.';
     Flight::redirect("/commandes/$id");

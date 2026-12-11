@@ -84,6 +84,9 @@ Flight::route('POST /corbeille/@type:[a-z]+/@id:[0-9]+/restaurer', function (str
     }
     $stmt = Flight::db()->prepare("UPDATE $type SET deleted_at = NULL WHERE id = :id");
     $stmt->execute([':id' => (int) $id]);
+    if ($stmt->rowCount() > 0) {
+    journaliserAction('suppression_definitive', $type, (int) $id);
+}
 
     $_SESSION['flash'] = 'Élément restauré.';
     Flight::redirect('/corbeille');

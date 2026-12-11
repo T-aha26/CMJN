@@ -32,7 +32,11 @@
                     <a href="/produits"<?= $actif('/produits') ?>>Produits</a>
                     <a href="/commandes"<?= $actif('/commandes') ?>>Commandes</a>
                     <a href="/tableau-de-bord"<?= $actif('/tableau-de-bord') ?>>Tableau de bord</a>
-                    <?php if (aRole('admin')): ?><a href="/corbeille"<?= $actif('/corbeille') ?>>Corbeille</a><?php endif; ?>
+                    <?php if (aRole('admin')): ?>
+    <a href="/corbeille"<?= $actif('/corbeille') ?>>Corbeille</a>
+    <a href="/admin/journal"<?= $actif('/admin/journal') ?>>Journal</a>
+    <a href="/admin/utilisateurs"<?= $actif('/admin/utilisateurs') ?>>Utilisateurs</a>
+<?php endif; ?>
                     <a href="/profil"<?= $actif('/profil') ?>><?= e($u['name']) ?> (<?= e($u['role']) ?>)</a>
                     <form method="post" action="/deconnexion">
                         <button type="submit">Déconnexion</button>
