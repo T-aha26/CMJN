@@ -350,17 +350,33 @@ Flight::route('GET /commandes', function () {
     }
 
     // Filtres : statut et catégorie
-    $categories = $db->query('SELECT id, name FROM categories ORDER BY name')->fetchAll();
+$categories = $db->query('SELECT id, name FROM categories ORDER BY name')->fetchAll();
 
-    $statut = Flight::request()->query['statut'] ?? '';
-    $statut = (is_string($statut) && (isset(STATUTS_COMMANDE[$statut]) || $statut === 'confirmees')) ? $statut : '';
-    if ($statut === 'confirmees') {
-        // « confirmées » = tout sauf brouillon et annulées (base du chiffre d'affaires)
-        $where .= " AND o.status IN ('" . implode("','", STATUTS_CONFIRMES) . "')";
-    } elseif ($statut !== '') {
-        $where .= ' AND o.status = :statut';
-        $params[':statut'] = $statut;
+$statut = Flight::request()->query['statut'] ?? '';
+
+$statut = (
+    is_string($statut)
+    && (
+        isset(STATUTS_COMMANDE[$statut])
+        || $statut === 'confirmees'
+    )
+) ? $statut : '';
+
+if ($statut === 'confirmees') {
+    // Confirmées : toutes les commandes sauf brouillon et annulées.
+    $marqueurs = [];
+
+    foreach (STATUTS_CONFIRMES as $i => $statutConfirme) {
+        $cle = ':statut_confirme_' . $i;
+        $marqueurs[] = $cle;
+        $params[$cle] = $statutConfirme;
     }
+
+    $where .= ' AND o.status IN (' . implode(', ', $marqueurs) . ')';
+} elseif ($statut !== '') {
+    $where .= ' AND o.status = :statut';
+    $params[':statut'] = $statut;
+}
 
     $cat = Flight::request()->query['categorie'] ?? '';
     $cat = (is_string($cat) && ctype_digit($cat)
@@ -526,61 +542,153 @@ Flight::route('POST /commandes/@id:[0-9]+/modifier', function (string $id) {
 
 // ---------- Changement de statut (propriétaire, gestionnaire ou admin) ----------
 
+
 Flight::route('POST /commandes/@id:[0-9]+/statut', function (string $id) {
     $commande = chargerCommandeAutorisee($id);
-    $cible    = (string) (Flight::request()->data->getData()['status'] ?? '');
+    $cible = (string) (Flight::request()->data->getData()['status'] ?? '');
+    $ancien = (string) $commande['status'];
 
-    if (!in_array($cible, TRANSITIONS_COMMANDE[$commande['status']] ?? [], true)) {
+    if (!in_array($cible, TRANSITIONS_COMMANDE[$ancien] ?? [], true)) {
         $_SESSION['flash_erreur'] = 'Ce changement de statut est impossible.';
         Flight::redirect("/commandes/$id");
         return;
     }
 
-    // « AND status = :ancien » évite d'écraser un changement fait entre-temps
-    $stmt = Flight::db()->prepare('UPDATE commandes SET status = :nouveau WHERE id = :id AND status = :ancien');
-    $stmt->execute([':nouveau' => $cible, ':id' => (int) $id, ':ancien' => $commande['status']]);
+    // Le propriétaire peut uniquement confirmer son brouillon.
+    // Les transitions suivantes sont réservées aux gestionnaires et admins.
+    if (
+        !aRole('gestionnaire', 'admin')
+        && !($ancien === 'brouillon' && $cible === 'en_attente')
+    ) {
+        $_SESSION['flash_erreur'] = 'Vous n’avez pas le droit de réaliser ce changement.';
+        Flight::redirect("/commandes/$id");
+        return;
+    }
 
-    $_SESSION['flash'] = 'Statut mis à jour : ' . libelleStatut($cible) . '.';
+    $db = Flight::db();
+
+    try {
+        $db->beginTransaction();
+
+        $stmt = $db->prepare("
+            UPDATE commandes
+            SET status = :nouveau
+            WHERE id = :id AND status = :ancien
+        ");
+
+        $stmt->execute([
+            ':nouveau' => $cible,
+            ':id' => (int) $id,
+            ':ancien' => $ancien,
+        ]);
+
+        if ($stmt->rowCount() !== 1) {
+            $db->rollBack();
+            $_SESSION['flash_erreur'] = 'Le statut a déjà été modifié. Actualisez la page.';
+            Flight::redirect("/commandes/$id");
+            return;
+        }
+
+        enregistrerChangementStatutCommande(
+            (int) $id,
+            $ancien,
+            $cible
+        );
+
+        $db->commit();
+
+        $_SESSION['flash'] = 'Statut mis à jour : ' . libelleStatut($cible) . '.';
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        $_SESSION['flash_erreur'] = 'Une erreur est survenue pendant le changement de statut.';
+    }
+
     Flight::redirect("/commandes/$id");
 })->addMiddleware($connecteCmd);
 
+
 // ---------- Annulation : gestionnaire et admin uniquement ----------
+
 
 Flight::route('POST /commandes/@id:[0-9]+/annuler', function (string $id) {
     $commande = trouverCommande((int) $id);
+
     if (!$commande) {
         page404();
+        return;
     }
-    if (!in_array($commande['status'], STATUTS_ANNULABLES, true)) {
+
+    $ancien = (string) $commande['status'];
+
+    if (!in_array($ancien, STATUTS_ANNULABLES, true)) {
         $_SESSION['flash_erreur'] = 'Cette commande ne peut plus être annulée.';
         Flight::redirect("/commandes/$id");
         return;
     }
 
-    $stmt = Flight::db()->prepare("UPDATE commandes SET status = 'annulee' WHERE id = :id");
-    $stmt->execute([':id' => (int) $id]);
-    journaliserAction('suppression_logique', 'commande', (int) $id);
+    $db = Flight::db();
 
-    $_SESSION['flash'] = 'Commande annulée.';
+    try {
+        $db->beginTransaction();
+
+        $stmt = $db->prepare("
+            UPDATE commandes
+            SET status = 'annulee'
+            WHERE id = :id AND status = :ancien
+        ");
+
+        $stmt->execute([
+            ':id' => (int) $id,
+            ':ancien' => $ancien,
+        ]);
+
+        if ($stmt->rowCount() !== 1) {
+            $db->rollBack();
+            $_SESSION['flash_erreur'] = 'Le statut a déjà été modifié. Actualisez la page.';
+            Flight::redirect("/commandes/$id");
+            return;
+        }
+
+        enregistrerChangementStatutCommande(
+            (int) $id,
+            $ancien,
+            'annulee'
+        );
+
+        $db->commit();
+
+        $_SESSION['flash'] = 'Commande annulée.';
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        $_SESSION['flash_erreur'] = 'Une erreur est survenue pendant l’annulation.';
+    }
+
     Flight::redirect("/commandes/$id");
 })->addMiddleware($gestionCmd);
 
+
 // ---------- Suppression logique avec confirmation : gestionnaire et admin ----------
 
-Flight::route('GET /commandes/@id:[0-9]+/supprimer', function (string $id) {
-    $commande = trouverCommande((int) $id);
-    if (!$commande) {
-        page404();
-        return;
-    }
-    if (!in_array($commande['status'], STATUTS_SUPPRIMABLES, true)) {
-        $_SESSION['flash_erreur'] = 'Seule une commande en brouillon ou annulée peut être supprimée.';
-        Flight::redirect("/commandes/$id");
-        return;
-    }
-    Flight::render('commandes/supprimer', ['commande' => $commande], 'content');
-    Flight::render('layout', ['title' => 'Supprimer la commande']);
-})->addMiddleware($gestionCmd);
+Flight::route('GET /commandes/@id:[0-9]+', function (string $id) {
+    $commande = chargerCommandeAutorisee($id);
+
+    Flight::render('commandes/detail', [
+        'commande'   => $commande,
+        'lignes'     => lignesCommande((int) $id),
+        'historique' => historiqueStatutsCommande((int) $id),
+        'suivant'    => TRANSITIONS_COMMANDE[$commande['status']][0] ?? null,
+        'modifiable' => in_array($commande['status'], STATUTS_MODIFIABLES, true),
+        'annulable'  => in_array($commande['status'], STATUTS_ANNULABLES, true),
+    ], 'content');
+
+    Flight::render('layout', ['title' => 'Commande n° ' . $id]);
+})->addMiddleware($connecteCmd);
 
 Flight::route('POST /commandes/@id:[0-9]+/supprimer', function (string $id) {
     $commande = trouverCommande((int) $id);

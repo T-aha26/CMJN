@@ -38,6 +38,37 @@
     </tfoot>
 </table>
 
+<h2>Historique des statuts</h2>
+
+<?php if (empty($historique)): ?>
+    <p>Aucun changement de statut enregistré pour cette commande.</p>
+<?php else: ?>
+    <table>
+        <thead>
+            <tr>
+                <th>Date et heure</th>
+                <th>Ancien statut</th>
+                <th>Nouveau statut</th>
+                <th>Utilisateur</th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($historique as $h): ?>
+                <tr>
+                    <td><?= e(dateFr($h['created_at'])) ?></td>
+                    <td>
+                        <?= $h['ancien_statut'] !== null
+                            ? e(libelleStatut($h['ancien_statut']))
+                            : 'Création' ?>
+                    </td>
+                    <td><?= e(libelleStatut($h['nouveau_statut'])) ?></td>
+                    <td><?= e($h['utilisateur_nom'] ?? 'Utilisateur supprimé') ?></td>
+                </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+<?php endif; ?>
+
 <h2>Actions</h2>
 <p>
     <?php if ($modifiable): ?>
