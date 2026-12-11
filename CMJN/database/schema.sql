@@ -1,15 +1,16 @@
 CREATE TABLE utilisateurs (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    name          TEXT    NOT NULL,
-    email         TEXT    NOT NULL UNIQUE,
-    password_hash TEXT    NOT NULL,
-    role          TEXT    NOT NULL DEFAULT 'utilisateur'
-                  CHECK (role IN ('utilisateur', 'gestionnaire', 'admin')),
-    is_active     INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
-    deleted_at    TEXT
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'utilisateur'
+        CHECK (role IN ('utilisateur', 'gestionnaire', 'admin')),
+    is_active INTEGER NOT NULL DEFAULT 1
+        CHECK (is_active IN (0, 1)),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    deleted_at TEXT,
+    email_verified_at TEXT DEFAULT NULL
 );
-
 CREATE TABLE clients (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT NOT NULL,
@@ -81,3 +82,32 @@ CREATE INDEX idx_commandes_user        ON commandes(user_id);
 CREATE INDEX idx_commandes_status      ON commandes(status);
 CREATE INDEX idx_commandes_due_date    ON commandes(due_date);
 CREATE INDEX idx_lignes_commande_order ON lignes_commande(order_id);
+
+
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    purpose TEXT NOT NULL DEFAULT 'account'
+        CHECK (purpose IN ('account', 'email_change')),
+    expires_at TEXT NOT NULL,
+    used_at TEXT DEFAULT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_verification_user
+ON email_verification_tokens(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_email_verification_expiration
+ON email_verification_tokens(expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_email_verification_purpose
+ON email_verification_tokens(purpose);
+
+CREATE TABLE IF NOT EXISTS pending_email_changes (
+    user_id INTEGER PRIMARY KEY,
+    new_email TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+);

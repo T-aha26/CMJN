@@ -25,45 +25,79 @@ Flight::route('GET /profil', function () {
 // ---------- Modification du nom et de l'e-mail ----------
 // Seuls « name » et « email » sont lus : un champ « role » envoyé dans la requête est ignoré.
 
+
 Flight::route('POST /profil', function () {
-    $u      = utilisateurCourant();
-    $in     = Flight::request()->data->getData();
-    $name   = trim((string) ($in['name'] ?? ''));
-    $email  = strtolower(trim((string) ($in['email'] ?? '')));
+    $u = utilisateurCourant();
+    $in = Flight::request()->data->getData();
+
+    $name = trim((string) ($in['name'] ?? ''));
+    $email = strtolower(trim((string) ($in['email'] ?? '')));
+    $emailActuel = strtolower($u['email']);
 
     $erreurs = [];
+
     if ($name === '' || mb_strlen($name) > 100) {
         $erreurs['name'] = 'Le nom est obligatoire (100 caractères maximum).';
     }
+
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 150) {
         $erreurs['email'] = "L'adresse e-mail est invalide.";
-    } else {
-        $stmt = Flight::db()->prepare('SELECT 1 FROM utilisateurs WHERE email = :email AND id <> :id');
-        $stmt->execute([':email' => $email, ':id' => (int) $u['id']]);
+    } elseif ($email !== $emailActuel) {
+        $stmt = Flight::db()->prepare(
+            "SELECT 1 FROM utilisateurs
+             WHERE email = :email AND id <> :id
+             UNION
+             SELECT 1 FROM pending_email_changes
+             WHERE new_email = :email AND user_id <> :id"
+        );
+        $stmt->execute([
+            ':email' => $email,
+            ':id' => (int) $u['id']
+        ]);
+
         if ($stmt->fetchColumn()) {
-            $erreurs['email'] = 'Un compte existe déjà avec cette adresse e-mail.';
+            $erreurs['email'] = 'Cette adresse e-mail est déjà utilisée ou en attente de vérification.';
         }
     }
 
     if ($erreurs) {
-        pageProfil(['name' => $name, 'email' => $email], $erreurs, []);
+        pageProfil(['name' => $name, 'email' => $emailActuel], $erreurs, []);
         return;
     }
 
-    try {
-        $stmt = Flight::db()->prepare('UPDATE utilisateurs SET name = :name, email = :email WHERE id = :id');
-        $stmt->execute([':name' => $name, ':email' => $email, ':id' => (int) $u['id']]);
-    } catch (PDOException $e) {
-        if (($e->errorInfo[1] ?? 0) !== 19) {   // 19 = contrainte UNIQUE (course entre deux requêtes)
-            throw $e;
-        }
-        pageProfil(['name' => $name, 'email' => $email], ['email' => 'Un compte existe déjà avec cette adresse e-mail.'], []);
-        return;
+    $db = Flight::db();
+
+    // Le nom peut être modifié immédiatement.
+    $stmt = $db->prepare('UPDATE utilisateurs SET name = :name WHERE id = :id');
+    $stmt->execute([
+        ':name' => $name,
+        ':id' => (int) $u['id']
+    ]);
+
+    // L'ancienne adresse reste active jusqu'à la vérification de la nouvelle.
+    if ($email !== $emailActuel) {
+        $stmt = $db->prepare(
+            "INSERT INTO pending_email_changes (user_id, new_email)
+             VALUES (:id, :email)
+             ON CONFLICT(user_id) DO UPDATE SET
+                 new_email = excluded.new_email,
+                 created_at = datetime('now')"
+        );
+        $stmt->execute([
+            ':id' => (int) $u['id'],
+            ':email' => $email
+        ]);
+
+        envoyerLienVerification((int) $u['id'], $email, 'email_change');
+
+        $_SESSION['flash'] = 'Un lien de confirmation a été envoyé à votre nouvelle adresse. Votre ancienne adresse reste active jusque-là.';
+    } else {
+        $_SESSION['flash'] = 'Profil mis à jour.';
     }
 
-    $_SESSION['flash'] = 'Profil mis à jour.';
     Flight::redirect('/profil');
 })->addMiddleware($connecteProfil);
+
 
 // ---------- Changement de mot de passe (avec l'ancien) ----------
 

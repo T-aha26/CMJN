@@ -82,6 +82,74 @@ function pageAuth(string $vue, string $titre, array $valeurs, array $erreurs): v
     Flight::render('layout', ['title' => $titre]);
 }
 
+
+// ---------- Vérification d'adresse e-mail ----------
+
+function envoyerLienVerification(
+    int $idUtilisateur,
+    string $email,
+    string $purpose = 'account'
+): void {
+    if (!in_array($purpose, ['account', 'email_change'], true)) {
+        throw new InvalidArgumentException('Type de vérification invalide.');
+    }
+
+    $db = Flight::db();
+
+    // Invalider les anciens liens non utilisés du même type.
+    $stmt = $db->prepare(
+        "DELETE FROM email_verification_tokens
+         WHERE user_id = :id AND purpose = :purpose AND used_at IS NULL"
+    );
+    $stmt->execute([
+        ':id' => $idUtilisateur,
+        ':purpose' => $purpose
+    ]);
+
+    // Générer un jeton aléatoire et ne stocker que son empreinte.
+    $token = bin2hex(random_bytes(32));
+    $tokenHash = hash('sha256', $token);
+    $expiration = gmdate('Y-m-d H:i:s', time() + 1800);
+
+    $stmt = $db->prepare(
+        "INSERT INTO email_verification_tokens
+         (user_id, token_hash, purpose, expires_at)
+         VALUES (:id, :hash, :purpose, :expiration)"
+    );
+    $stmt->execute([
+        ':id' => $idUtilisateur,
+        ':hash' => $tokenHash,
+        ':purpose' => $purpose,
+        ':expiration' => $expiration
+    ]);
+
+    // Courrier simulé dans storage/mail.log.
+    $dossier = dirname(__DIR__) . '/storage';
+
+    if (!is_dir($dossier) && !mkdir($dossier, 0700, true) && !is_dir($dossier)) {
+        throw new RuntimeException("Impossible de créer le dossier de stockage.");
+    }
+
+    $lien = 'http://' . ($_SERVER['HTTP_HOST'] ?? 'localhost')
+        . '/verifier-email?token=' . urlencode($token);
+
+    $contenu = '[' . gmdate('Y-m-d H:i:s') . '] '
+        . 'Destinataire : ' . $email . PHP_EOL
+        . 'Objet : ' . $purpose . PHP_EOL
+        . 'Lien : ' . $lien . PHP_EOL
+        . 'Expiration : ' . $expiration . ' UTC' . PHP_EOL
+        . '----------------------------------------' . PHP_EOL;
+
+    if (file_put_contents(
+        $dossier . '/mail.log',
+        $contenu,
+        FILE_APPEND | LOCK_EX
+    ) === false) {
+        throw new RuntimeException("Impossible d'enregistrer le courrier simulé.");
+    }
+}
+
+
 // ---------- Inscription ----------
 
 Flight::route('GET /inscription', function () {
@@ -138,10 +206,141 @@ Flight::route('POST /inscription', function () {
         return;
     }
 
-    connecter((int) Flight::db()->lastInsertId());
-    $_SESSION['flash'] = 'Bienvenue ! Votre compte a été créé.';
-    rediriger('/clients');
+    $idUtilisateur = (int) Flight::db()->lastInsertId();
+
+envoyerLienVerification($idUtilisateur, $email, 'account');
+
+$_SESSION['flash'] = 'Compte créé ! Consultez votre boîte mail pour vérifier votre adresse e-mail.';
+rediriger('/connexion');
 });
+
+
+// ---------- Vérification de l'adresse e-mail ----------
+
+
+// ---------- Vérification de l'adresse e-mail ----------
+
+Flight::route('GET /verifier-email', function () {
+    $token = (string) ($_GET['token'] ?? '');
+
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+        $_SESSION['flash'] = 'Lien de vérification invalide ou expiré.';
+        rediriger('/connexion');
+        return;
+    }
+
+    $db = Flight::db();
+    $maintenant = gmdate('Y-m-d H:i:s');
+
+    $stmt = $db->prepare(
+        "SELECT id, user_id, purpose
+         FROM email_verification_tokens
+         WHERE token_hash = :hash
+           AND purpose IN ('account', 'email_change')
+           AND used_at IS NULL
+           AND expires_at > :maintenant"
+    );
+    $stmt->execute([
+        ':hash' => hash('sha256', $token),
+        ':maintenant' => $maintenant
+    ]);
+
+    $verification = $stmt->fetch();
+
+    if (!$verification) {
+        $_SESSION['flash'] = 'Lien de vérification invalide ou expiré.';
+        rediriger('/connexion');
+        return;
+    }
+
+    $db->beginTransaction();
+
+    try {
+        $stmt = $db->prepare(
+            "UPDATE email_verification_tokens
+             SET used_at = :maintenant
+             WHERE id = :id AND used_at IS NULL"
+        );
+        $stmt->execute([
+            ':maintenant' => $maintenant,
+            ':id' => $verification['id']
+        ]);
+
+        if ($stmt->rowCount() !== 1) {
+            throw new RuntimeException('Lien déjà utilisé.');
+        }
+
+        if ($verification['purpose'] === 'account') {
+    $stmt = $db->prepare(
+        "UPDATE utilisateurs
+         SET email_verified_at = :maintenant
+         WHERE id = :id"
+    );
+    $stmt->execute([
+        ':maintenant' => $maintenant,
+        ':id' => $verification['user_id']
+    ]);
+} else {
+    $stmt = $db->prepare(
+        'SELECT new_email FROM pending_email_changes WHERE user_id = :id'
+    );
+    $stmt->execute([':id' => $verification['user_id']]);
+    $nouvelEmail = $stmt->fetchColumn();
+
+    if (!$nouvelEmail) {
+        throw new RuntimeException('Aucune adresse en attente.');
+    }
+
+    $stmt = $db->prepare(
+        'UPDATE utilisateurs SET email = :email WHERE id = :id'
+    );
+    $stmt->execute([
+        ':email' => $nouvelEmail,
+        ':id' => $verification['user_id']
+    ]);
+
+    $stmt = $db->prepare(
+        'DELETE FROM pending_email_changes WHERE user_id = :id'
+    );
+    $stmt->execute([':id' => $verification['user_id']]);
+}
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
+
+    $_SESSION['flash'] = 'Adresse e-mail vérifiée ! Vous pouvez maintenant vous connecter.';
+    rediriger('/connexion');
+});
+
+// ---------- Renvoi du lien de vérification ----------
+
+Flight::route('POST /renvoyer-verification', function () {
+    $in = Flight::request()->data->getData();
+    $email = strtolower(trim((string) ($in['email'] ?? '')));
+
+    if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $stmt = Flight::db()->prepare(
+            'SELECT id, email, email_verified_at
+             FROM utilisateurs
+             WHERE email = :email AND is_active = 1 AND deleted_at IS NULL'
+        );
+        $stmt->execute([':email' => $email]);
+        $u = $stmt->fetch();
+
+        if ($u && empty($u['email_verified_at'])) {
+            envoyerLienVerification((int) $u['id'], $u['email'], 'account');
+        }
+    }
+
+    $_SESSION['flash'] = 'Si cette adresse correspond à un compte non vérifié, un nouveau lien a été envoyé.';
+    rediriger('/connexion');
+});
+
+
+
+
 
 // ---------- Connexion ----------
 
@@ -169,8 +368,8 @@ Flight::route('POST /connexion', function () {
     }
 
     $stmt = Flight::db()->prepare(
-        'SELECT id, password_hash FROM utilisateurs
-         WHERE email = :email AND is_active = 1 AND deleted_at IS NULL'
+        'SELECT id, password_hash, email_verified_at FROM utilisateurs
+        WHERE email = :email AND is_active = 1 AND deleted_at IS NULL'
     );
     $stmt->execute([':email' => $email]);
     $u = $stmt->fetch();
@@ -190,6 +389,12 @@ Flight::route('POST /connexion', function () {
                  ['general' => 'E-mail ou mot de passe incorrect.']);
         return;
     }
+if (empty($u['email_verified_at'])) {
+    pageAuth('connexion', 'Connexion', ['email' => $email], [
+        'general' => 'Veuillez vérifier votre adresse e-mail avant de vous connecter.'
+    ]);
+    return;
+}
 
     unset($_SESSION['tentatives']);
     connecter((int) $u['id']);

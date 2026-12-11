@@ -21,3 +21,15 @@
 </p>
 
 <p>Pas encore de compte ? <a href="/inscription">S'inscrire</a></p>
+
+<form method="post" action="/renvoyer-verification">
+    <label for="email-verification">Renvoyer le lien de vérification</label>
+    <input
+        type="email"
+        id="email-verification"
+        name="email"
+        placeholder="Votre adresse e-mail"
+        required
+    >
+    <button type="submit">Renvoyer le lien</button>
+</form>
