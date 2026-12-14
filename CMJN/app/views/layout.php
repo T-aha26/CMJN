@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="fr">
+<html lang="<?= e($langue ?? 'fr') ?>">
+    
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,9 +12,59 @@
 </head>
 <body>
     <?php
-    $u      = utilisateurCourant();
-    $chemin = (string) parse_url((string) Flight::request()->url, PHP_URL_PATH);
-    $actif  = fn(string $debut) => str_starts_with($chemin, $debut) ? ' aria-current="page"' : '';
+    $u = utilisateurCourant();
+
+$preferences = $u
+    ? preferencesUtilisateur((int) $u['id'])
+    : ['language' => 'fr'];
+
+$langue = in_array($preferences['language'] ?? 'fr', ['fr', 'en'], true)
+    ? $preferences['language']
+    : 'fr';
+
+$textes = [
+    'fr' => [
+        'navigation' => 'Navigation principale',
+        'clients' => 'Clients',
+        'produits' => 'Produits',
+        'commandes' => 'Commandes',
+        'tableau' => 'Tableau de bord',
+        'corbeille' => 'Corbeille',
+        'journal' => 'Journal',
+        'utilisateurs' => 'Utilisateurs',
+        'connexion' => 'Connexion',
+        'inscription' => 'Inscription',
+        'deconnexion' => 'Déconnexion',
+        'succes' => 'Succès',
+        'attention' => 'Attention',
+        'envoi' => 'Envoi en cours…',
+        'pied' => 'Chaque commande, en couleurs.',
+    ],
+    'en' => [
+        'navigation' => 'Main navigation',
+        'clients' => 'Customers',
+        'produits' => 'Products',
+        'commandes' => 'Orders',
+        'tableau' => 'Dashboard',
+        'corbeille' => 'Recycle bin',
+        'journal' => 'Activity log',
+        'utilisateurs' => 'Users',
+        'connexion' => 'Log in',
+        'inscription' => 'Sign up',
+        'deconnexion' => 'Log out',
+        'succes' => 'Success',
+        'attention' => 'Warning',
+        'envoi' => 'Sending…',
+        'pied' => 'Every order, in colors.',
+    ],
+];
+
+$t = $textes[$langue];
+
+$chemin = (string) parse_url((string) Flight::request()->url, PHP_URL_PATH);
+$actif = fn(string $debut) => str_starts_with($chemin, $debut)
+    ? ' aria-current="page"'
+    : '';
     ?>
     <header class="entete">
         <div class="entete-contenu">
@@ -26,24 +77,24 @@
                 </svg>
                 <span>CMJN</span>
             </a>
-            <nav aria-label="Navigation principale" class="menu">
+            <nav aria-label="<?= e($t['navigation']) ?>" class="menu">
                 <?php if ($u): ?>
-                    <?php if (aRole('gestionnaire', 'admin')): ?><a href="/clients"<?= $actif('/clients') ?>>Clients</a><?php endif; ?>
-                    <a href="/produits"<?= $actif('/produits') ?>>Produits</a>
-                    <a href="/commandes"<?= $actif('/commandes') ?>>Commandes</a>
-                    <a href="/tableau-de-bord"<?= $actif('/tableau-de-bord') ?>>Tableau de bord</a>
+                    <?php if (aRole('gestionnaire', 'admin')): ?><a href="/clients"<?= $actif('/clients') ?>><?= e($t['clients']) ?></a><?php endif; ?>
+                    <a href="/produits"<?= $actif('/produits') ?>><?= e($t['produits']) ?></a>
+                    <a href="/commandes"<?= $actif('/commandes') ?>><?= e($t['commandes']) ?></a>
+                    <a href="/tableau-de-bord"<?= $actif('/tableau-de-bord') ?>><?= e($t['tableau']) ?></a>
                     <?php if (aRole('admin')): ?>
-    <a href="/corbeille"<?= $actif('/corbeille') ?>>Corbeille</a>
-    <a href="/admin/journal"<?= $actif('/admin/journal') ?>>Journal</a>
-    <a href="/admin/utilisateurs"<?= $actif('/admin/utilisateurs') ?>>Utilisateurs</a>
+    <a href="/corbeille"<?= $actif('/corbeille') ?>><?= e($t['corbeille']) ?></a>
+    <a href="/admin/journal"<?= $actif('/admin/journal') ?>><?= e($t['journal']) ?></a>
+    <a href="/admin/utilisateurs"<?= $actif('/admin/utilisateurs') ?>><?= e($t['utilisateurs']) ?></a>
 <?php endif; ?>
                     <a href="/profil"<?= $actif('/profil') ?>><?= e($u['name']) ?> (<?= e($u['role']) ?>)</a>
                     <form method="post" action="/deconnexion">
-                        <button type="submit">Déconnexion</button>
+                        <button type="submit"><?= e($t['deconnexion']) ?></button>
                     </form>
                 <?php else: ?>
-                    <a href="/connexion"<?= $actif('/connexion') ?>>Connexion</a>
-                    <a href="/inscription"<?= $actif('/inscription') ?>>Inscription</a>
+                    <a href="/connexion"<?= $actif('/connexion') ?>><?= e($t['connexion']) ?></a>
+                    <a href="/inscription"<?= $actif('/inscription') ?>><?= e($t['inscription']) ?></a>
                 <?php endif; ?>
             </nav>
         </div>
@@ -52,11 +103,11 @@
     <?php if (!empty($_SESSION['flash']) || !empty($_SESSION['flash_erreur'])): ?>
         <div class="entete-contenu">
             <?php if (!empty($_SESSION['flash'])): ?>
-                <p role="status" class="message message-succes"><strong>✔ Succès :</strong> <?= e($_SESSION['flash']) ?></p>
+                <p role="status" class="message message-succes"><strong>✔ <?= e($t['succes']) ?> :</strong> <?= e($_SESSION['flash']) ?></p>
                 <?php unset($_SESSION['flash']); ?>
             <?php endif; ?>
             <?php if (!empty($_SESSION['flash_erreur'])): ?>
-                <p role="alert" class="message message-attention"><strong>⚠ Attention :</strong> <?= e($_SESSION['flash_erreur']) ?></p>
+                <p role="alert" class="message message-attention"><strong>⚠ <?= e($t['attention']) ?> :</strong> <?= e($_SESSION['flash_erreur']) ?></p>
                 <?php unset($_SESSION['flash_erreur']); ?>
             <?php endif; ?>
         </div>
@@ -93,4 +144,5 @@
     });
     </script>
 </body>
+ <footer class="pied">CMJN · <?= e($t['pied']) ?></footer>
 </html>

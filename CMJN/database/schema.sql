@@ -177,3 +177,8 @@ CREATE TABLE user_preferences (
     notifications_enabled INTEGER NOT NULL DEFAULT 1
         CHECK (notifications_enabled IN (0, 1))
 );
+CREATE TABLE IF NOT EXISTS commande_submissions (
+    submission_key TEXT PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES commandes(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
