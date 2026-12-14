@@ -45,6 +45,11 @@
         <?= erreurChamp($erreurs, 'unit_price') ?>
     </p>
     <p>
+    <label for="stock">Stock disponible *</label><br>
+    <input id="stock" name="stock" type="number" min="0" step="1" required
+           value="<?= e((string) ($produit['stock'] ?? 0)) ?>">
+</p>
+    <p>
         <input id="is_active" name="is_active" type="checkbox" value="1"
                <?= !empty($produit['is_active']) ? 'checked' : '' ?>>
         <label for="is_active">Produit disponible à la vente</label>

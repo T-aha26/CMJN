@@ -256,10 +256,29 @@ function recalculerTotal(int $idCommande): void
 }
 
 // Crée ou met à jour la commande et ses lignes dans une transaction (tout ou rien)
-function enregistrerCommande(?int $id, array $data, array $lignes, int $userId): int
-{
+function enregistrerCommande(
+    ?int $id,
+    array $data,
+    array $lignes,
+    int $userId,
+    ?string $submissionKey = null
+): int {
     $db = Flight::db();
+    $nouvelleCommande = ($id === null);
     $db->beginTransaction();
+            // Si cette soumission a déjà créé une commande, on la réutilise.
+        if ($id === null && $submissionKey !== null) {
+            $stmt = $db->prepare(
+                'SELECT order_id FROM commande_submissions WHERE submission_key = :key'
+            );
+            $stmt->execute([':key' => $submissionKey]);
+            $commandeExistante = $stmt->fetchColumn();
+
+            if ($commandeExistante !== false) {
+                $db->commit();
+                return (int) $commandeExistante;
+            }
+        }
     try {
         if ($id === null) {
             $stmt = $db->prepare(
@@ -302,16 +321,55 @@ function enregistrerCommande(?int $id, array $data, array $lignes, int $userId):
         }
 
         recalculerTotal($id);
+                if ($submissionKey !== null) {
+            $stmt = $db->prepare(
+                'INSERT INTO commande_submissions (submission_key, order_id)
+                 VALUES (:key, :order_id)'
+            );
+            $stmt->execute([
+                ':key' => $submissionKey,
+                ':order_id' => $id,
+            ]);
+        }
         $db->commit();
         return $id;
-    } catch (Throwable $e) {
-        $db->rollBack();
+        } catch (Throwable $e) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        // En cas de soumissions simultanées, récupérer la commande déjà créée.
+        if (
+            $nouvelleCommande
+            && $submissionKey !== null
+            && $e instanceof PDOException
+            && isset($e->errorInfo[1])
+            && (int) $e->errorInfo[1] === 19
+        ) {
+            $stmt = $db->prepare(
+                'SELECT order_id FROM commande_submissions WHERE submission_key = :key'
+            );
+            $stmt->execute([':key' => $submissionKey]);
+            $commandeExistante = $stmt->fetchColumn();
+
+            if ($commandeExistante !== false) {
+                return (int) $commandeExistante;
+            }
+        }
+
         throw $e;
     }
+    
 }
 
-function pageFormulaireCommande(string $titre, string $action, array $data, array $saisie, array $erreurs): void
-{
+function pageFormulaireCommande(
+    string $titre,
+    string $action,
+    array $data,
+    array $saisie,
+    array $erreurs,
+    ?string $submissionToken = null
+): void {
     while (count($saisie) < 3) {
         $saisie[] = ['product_id' => '', 'quantity' => '', 'option_note' => ''];
     }
@@ -327,6 +385,7 @@ function pageFormulaireCommande(string $titre, string $action, array $data, arra
         'erreurs'  => $erreurs,
         'clients'  => listerClients(),
         'produits' => $produits,
+        'submissionToken' => $submissionToken,
     ], 'content');
     Flight::render('layout', ['title' => $titre]);
 }
@@ -353,6 +412,16 @@ Flight::route('GET /commandes', function () {
 $categories = $db->query('SELECT id, name FROM categories ORDER BY name')->fetchAll();
 
 $statut = Flight::request()->query['statut'] ?? '';
+$filtreRetard = ($statut === 'en_retard');
+
+$statut = (
+    is_string($statut)
+    && (
+        isset(STATUTS_COMMANDE[$statut])
+        || $statut === 'confirmees'
+        || $statut === 'en_retard'
+    )
+) ? $statut : '';
 
 $statut = (
     is_string($statut)
@@ -362,7 +431,13 @@ $statut = (
     )
 ) ? $statut : '';
 
-if ($statut === 'confirmees') {
+if ($statut === 'en_retard') {
+    $where .= " AND o.due_date IS NOT NULL
+                AND o.due_date < :aujourdhui
+                AND o.status NOT IN ('livree', 'annulee')";
+    $params[':aujourdhui'] = date('Y-m-d');
+
+} elseif ($statut === 'confirmees') {
     // Confirmées : toutes les commandes sauf brouillon et annulées.
     $marqueurs = [];
 
@@ -373,6 +448,7 @@ if ($statut === 'confirmees') {
     }
 
     $where .= ' AND o.status IN (' . implode(', ', $marqueurs) . ')';
+
 } elseif ($statut !== '') {
     $where .= ' AND o.status = :statut';
     $params[':statut'] = $statut;
@@ -463,19 +539,45 @@ if ($statut === 'confirmees') {
 })->addMiddleware($connecteCmd);
 
 Flight::route('GET /commandes/nouveau', function () {
+    $submissionToken = bin2hex(random_bytes(32));
     $client = (string) (Flight::request()->query['client'] ?? '');   // pré-sélection depuis la fiche client
     $vide = ['customer_id' => ctype_digit($client) ? $client : '', 'due_date' => '', 'note' => ''];
-    pageFormulaireCommande('Nouvelle commande', '/commandes', $vide, [], []);
+    pageFormulaireCommande('Nouvelle commande', '/commandes', $vide, [], [], $submissionToken);
 })->addMiddleware($connecteCmd);
 
 Flight::route('POST /commandes', function () {
-    $r = validerCommande(Flight::request()->data->getData(), [], true);
-    if ($r['erreurs']) {
-        pageFormulaireCommande('Nouvelle commande', '/commandes', $r['data'], $r['saisie'], $r['erreurs']);
+    $in = Flight::request()->data->getData();
+    $token = (string) ($in['submission_token'] ?? '');
+
+    // Vérifier le jeton anti-doublon.
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+        $_SESSION['flash'] = 'Formulaire invalide. Veuillez recommencer.';
+        Flight::redirect('/commandes/nouveau');
         return;
     }
 
-    $id = enregistrerCommande(null, $r['data'], $r['lignes'], (int) utilisateurCourant()['id']);
+    $r = validerCommande($in, [], true);
+
+    if ($r['erreurs']) {
+        pageFormulaireCommande(
+            'Nouvelle commande',
+            '/commandes',
+            $r['data'],
+            $r['saisie'],
+            $r['erreurs'],
+            $token
+        );
+        return;
+    }
+
+    $id = enregistrerCommande(
+        null,
+        $r['data'],
+        $r['lignes'],
+        (int) utilisateurCourant()['id'],
+        $token
+    );
+
     $_SESSION['flash'] = 'Commande créée en brouillon.';
     Flight::redirect('/commandes/' . $id);
 })->addMiddleware($connecteCmd);
@@ -518,7 +620,7 @@ Flight::route('GET /commandes/@id:[0-9]+/modifier', function (string $id) {
         'due_date'    => (string) $commande['due_date'],
         'note'        => (string) ($commande['note'] ?? ''),
     ];
-    pageFormulaireCommande("Modifier la commande n° $id", "/commandes/$id/modifier", $data, $saisie, []);
+    pageFormulaireCommande("Modifier la commande n° $id", "/commandes/$id/modifier", $data, $saisie, [], $submissionToken);
 })->addMiddleware($connecteCmd);
 
 Flight::route('POST /commandes/@id:[0-9]+/modifier', function (string $id) {
@@ -531,7 +633,7 @@ Flight::route('POST /commandes/@id:[0-9]+/modifier', function (string $id) {
 
     $r = validerCommande(Flight::request()->data->getData(), prixConserves((int) $id), false);
     if ($r['erreurs']) {
-        pageFormulaireCommande("Modifier la commande n° $id", "/commandes/$id/modifier", $r['data'], $r['saisie'], $r['erreurs']);
+        pageFormulaireCommande("Modifier la commande n° $id", "/commandes/$id/modifier", $r['data'], $r['saisie'], $r['erreurs'], $submissionToken);
         return;
     }
 

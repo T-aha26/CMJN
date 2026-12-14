@@ -6,6 +6,8 @@
     <dt>Unité</dt>          <dd><?= e(UNITES_PRODUIT[$produit['unit']] ?? $produit['unit']) ?></dd>
     <dt>Prix unitaire</dt>  <dd><?= ar((int) $produit['unit_price']) ?> Ar</dd>
     <dt>État</dt>           <dd><?= $produit['is_active'] ? 'Actif' : 'Inactif' ?></dd>
+    <dt>Stock disponible</dt>
+<dd><?= (int) $produit['stock'] ?></dd>
 </dl>
 
 <p>

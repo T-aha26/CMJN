@@ -43,7 +43,30 @@ Flight::route('GET /tableau-de-bord', function () {
     $stmt = $db->prepare("SELECT COUNT(*) FROM commandes o WHERE $portee AND o.status = 'en_attente'");
     $stmt->execute($params);
     $enAttente = (int) $stmt->fetchColumn();
+    // 3. Commandes en retard (échéance dépassée, non livrées et non annulées)
+    $stmt = $db->prepare(
+    "SELECT COUNT(*)
+     FROM commandes o
+     WHERE $portee
+       AND o.due_date IS NOT NULL
+       AND o.due_date < :aujourdhui
+       AND o.status NOT IN ('livree', 'annulee')"
+        );
+    $stmt->execute($params + [':aujourdhui' => $aujourdhui]);
+    $enRetard = (int) $stmt->fetchColumn();
+    
+   // Produits dont le stock est inférieur ou égal à 5
+$stmt = $db->query(
+    "SELECT id, name, stock
+     FROM produits
+     WHERE deleted_at IS NULL
+       AND is_active = 1
+       AND stock <= 5
+     ORDER BY stock ASC, name ASC"
+);
 
+$produitsStockBas = $stmt->fetchAll();
+$stockBas = count($produitsStockBas);
     // 3. Chiffre d'affaires par jour sur la période (commandes confirmées uniquement)
     $debut = bornesPeriode($du, $du)[0];
     $fin   = bornesPeriode($au, $au)[1];
@@ -84,6 +107,9 @@ Flight::route('GET /tableau-de-bord', function () {
         'aujourdhui'   => $aujourdhui,
         'duJour'       => $duJour,
         'enAttente'    => $enAttente,
+        'enRetard'     => $enRetard,
+        'stockBas' => $stockBas,
+        'produitsStockBas' => $produitsStockBas,
         'caTotal'      => $caTotal,
         'nbConfirmees' => $nbConfirmees,
         'serie'        => $serie,

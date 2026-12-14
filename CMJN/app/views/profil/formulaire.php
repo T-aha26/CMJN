@@ -21,6 +21,32 @@
     <p><button type="submit">Enregistrer</button></p>
 </form>
 
+<h2>Mes préférences</h2>
+
+<form method="post" action="/profil/preferences">
+    <p>
+        <label for="language">Langue de l'interface</label><br>
+        <select id="language" name="language">
+            <option value="fr" <?= ($preferences['language'] ?? 'fr') === 'fr' ? 'selected' : '' ?>>
+                Français
+            </option>
+            <option value="en" <?= ($preferences['language'] ?? 'fr') === 'en' ? 'selected' : '' ?>>
+                English
+            </option>
+        </select>
+    </p>
+
+    <p>
+        <label>
+            <input type="checkbox" name="notifications_enabled" value="1"
+                <?= !empty($preferences['notifications_enabled']) ? 'checked' : '' ?>>
+            Activer les notifications
+        </label>
+    </p>
+
+    <p><button type="submit">Enregistrer mes préférences</button></p>
+</form>
+
 <h2>Changer mon mot de passe</h2>
 <?= resumeErreurs($erreursMdp) ?>
 <form method="post" action="/profil/mot-de-passe">

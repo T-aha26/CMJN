@@ -14,12 +14,71 @@ function pageProfil(array $valeurs, array $erreursInfos, array $erreursMdp): voi
     ], 'content');
     Flight::render('layout', ['title' => 'Mon profil']);
 }
+function preferencesUtilisateur(int $userId): array
+{
+    $stmt = Flight::db()->prepare(
+        'SELECT language, notifications_enabled
+         FROM user_preferences WHERE user_id = :id'
+    );
+    $stmt->execute([':id' => $userId]);
+
+    $preferences = $stmt->fetch();
+
+    if (!$preferences) {
+        return [
+            'language' => 'fr',
+            'notifications_enabled' => 1,
+        ];
+    }
+
+    return $preferences;
+}
 
 // ---------- Affichage ----------
 
 Flight::route('GET /profil', function () {
     $u = utilisateurCourant();
-    pageProfil(['name' => $u['name'], 'email' => $u['email']], [], []);
+
+    Flight::render('profil/formulaire', [
+        'utilisateur' => $u,
+        'valeurs' => ['name' => $u['name'], 'email' => $u['email']],
+        'erreursInfos' => [],
+        'erreursMdp' => [],
+        'preferences' => preferencesUtilisateur((int) $u['id']),
+    ], 'content');
+
+    Flight::render('layout', ['title' => 'Mon profil']);
+})->addMiddleware($connecteProfil);
+
+Flight::route('POST /profil/preferences', function () {
+    $u = utilisateurCourant();
+    $in = Flight::request()->data->getData();
+
+    $language = (string) ($in['language'] ?? 'fr');
+    $notifications = isset($in['notifications_enabled']) ? 1 : 0;
+
+    if (!in_array($language, ['fr', 'en'], true)) {
+        $_SESSION['flash_erreur'] = 'Langue non valide.';
+        Flight::redirect('/profil');
+        return;
+    }
+
+    $stmt = Flight::db()->prepare(
+        'INSERT INTO user_preferences (user_id, language, notifications_enabled)
+         VALUES (:id, :language, :notifications)
+         ON CONFLICT(user_id) DO UPDATE SET
+             language = excluded.language,
+             notifications_enabled = excluded.notifications_enabled'
+    );
+
+    $stmt->execute([
+        ':id' => (int) $u['id'],
+        ':language' => $language,
+        ':notifications' => $notifications,
+    ]);
+
+    $_SESSION['flash'] = 'Préférences enregistrées.';
+    Flight::redirect('/profil');
 })->addMiddleware($connecteProfil);
 
 // ---------- Modification du nom et de l'e-mail ----------

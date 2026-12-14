@@ -1,5 +1,37 @@
 <h1>Tableau de bord</h1>
 
+<?php if ($stockBas > 0): ?>
+    <section class="message message-attention" role="alert">
+        <h2>⚠ Produits en stock bas (<?= (int) $stockBas ?>)</h2>
+        <p>Les produits suivants ont un stock inférieur ou égal à 5 :</p>
+
+        <ul>
+            <?php foreach ($produitsStockBas as $p): ?>
+                <li>
+                    <strong><?= e($p['name']) ?></strong>
+                    — Stock : <?= (int) $p['stock'] ?>
+                    <a href="/produits/<?= (int) $p['id'] ?>">Voir le produit</a>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </section>
+<?php else: ?>
+    <div class="message message-succes" role="status">
+        ✓ Aucun produit en stock bas.
+    </div>
+<?php endif; ?>
+
+<?php if ($enRetard > 0): ?>
+    <div class="message message-attention" role="alert">
+        <strong>Attention !</strong>
+        <?= (int) $enRetard ?> commande(s) en retard.
+        <a href="/commandes?statut=en_retard">Voir les commandes en retard</a>
+    </div>
+<?php else: ?>
+    <div class="message message-succes" role="status">
+        Aucune commande en retard. Tout est à jour !
+    </div>
+<?php endif; ?>
 <form method="get" action="/tableau-de-bord">
     <label>Période
         <select name="periode" onchange="this.form.submit()">

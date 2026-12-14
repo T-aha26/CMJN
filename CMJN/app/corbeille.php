@@ -84,9 +84,10 @@ Flight::route('POST /corbeille/@type:[a-z]+/@id:[0-9]+/restaurer', function (str
     }
     $stmt = Flight::db()->prepare("UPDATE $type SET deleted_at = NULL WHERE id = :id");
     $stmt->execute([':id' => (int) $id]);
+
     if ($stmt->rowCount() > 0) {
-    journaliserAction('suppression_definitive', $type, (int) $id);
-}
+        journaliserAction('restauration', $type, (int) $id);
+    }
 
     $_SESSION['flash'] = 'Élément restauré.';
     Flight::redirect('/corbeille');
@@ -122,8 +123,12 @@ Flight::route('POST /corbeille/@type:[a-z]+/@id:[0-9]+/purger', function (string
     }
 
     try {
-        $stmt = Flight::db()->prepare("DELETE FROM $type WHERE id = :id AND deleted_at IS NOT NULL");
+       $stmt = Flight::db()->prepare("DELETE FROM $type WHERE id = :id AND deleted_at IS NOT NULL");
         $stmt->execute([':id' => (int) $id]);
+
+        if ($stmt->rowCount() > 0) {
+    journaliserAction('suppression_definitive', $type, (int) $id);
+        }
     } catch (PDOException $e) {
         // Filet de sécurité : la clé étrangère (RESTRICT) refuse si un lien nous avait échappé
         if (($e->errorInfo[1] ?? 0) !== 19) {

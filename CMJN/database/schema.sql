@@ -36,7 +36,8 @@ CREATE TABLE produits (
     unit        TEXT    NOT NULL CHECK (unit IN ('page', 'exemplaire', 'm2', 'piece')),
     unit_price  INTEGER NOT NULL CHECK (unit_price >= 0),
     is_active   INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-    deleted_at  TEXT
+    deleted_at  TEXT,
+    stock INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE commandes (
@@ -152,4 +153,27 @@ CREATE TABLE IF NOT EXISTS password_reset_rate_limits (
     rate_key TEXT PRIMARY KEY,
     attempts INTEGER NOT NULL DEFAULT 0,
     window_started_at INTEGER NOT NULL
+);
+CREATE TABLE user_preferences (
+    user_id INTEGER PRIMARY KEY
+        REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    language TEXT NOT NULL DEFAULT 'fr'
+        CHECK (language IN ('fr', 'en')),
+    notifications_enabled INTEGER NOT NULL DEFAULT 1
+        CHECK (notifications_enabled IN (0, 1))
+);
+
+-- Protection contre les doubles créations de commandes
+CREATE TABLE IF NOT EXISTS commande_submissions (
+    submission_key TEXT PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES commandes(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE user_preferences (
+    user_id INTEGER PRIMARY KEY
+        REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    language TEXT NOT NULL DEFAULT 'fr'
+        CHECK (language IN ('fr', 'en')),
+    notifications_enabled INTEGER NOT NULL DEFAULT 1
+        CHECK (notifications_enabled IN (0, 1))
 );

@@ -33,6 +33,7 @@ function validerProduit(array $in): array
         'unit'        => (string) ($in['unit'] ?? ''),
         'unit_price'  => trim((string) ($in['unit_price'] ?? '')),
         'is_active'   => isset($in['is_active']) ? 1 : 0,
+        'stock' => trim((string) ($in['stock'] ?? '0')),
     ];
 
     $erreurs = [];
@@ -58,6 +59,9 @@ function validerProduit(array $in): array
     if (!ctype_digit($data['unit_price']) || (int) $data['unit_price'] > PRIX_MAX) {
         $erreurs['unit_price'] = 'Le prix doit être un nombre entier d\'ariary, entre 0 et 10 000 000.';
     }
+    if (!ctype_digit($data['stock'])) {
+    $erreurs['stock'] = 'Le stock doit être un nombre entier positif ou nul.';
+    }
 
     return [$data, $erreurs];
 }
@@ -70,6 +74,7 @@ function paramsProduit(array $d): array
         ':unit'        => $d['unit'],
         ':unit_price'  => (int) $d['unit_price'],
         ':is_active'   => $d['is_active'],
+        ':stock' => (int) $d['stock'],
     ];
 }
 
@@ -119,7 +124,7 @@ Flight::route('GET /produits', function () {
 // ---------- Création : gestionnaire et admin ----------
 
 Flight::route('GET /produits/nouveau', function () {
-    $vide = ['name' => '', 'category_id' => '', 'unit' => 'page', 'unit_price' => '', 'is_active' => 1];
+    $vide = ['name' => '', 'category_id' => '', 'unit' => 'page', 'unit_price' => '', 'stock' => '0', 'is_active' => 1];
     pageFormulaireProduit('Nouveau produit', '/produits', $vide, []);
 })->addMiddleware($ecriture);
 
@@ -131,8 +136,8 @@ Flight::route('POST /produits', function () {
     }
 
     $stmt = Flight::db()->prepare(
-        'INSERT INTO produits (category_id, name, unit, unit_price, is_active)
-         VALUES (:category_id, :name, :unit, :unit_price, :is_active)'
+        'INSERT INTO produits (category_id, name, unit, unit_price, is_active, stock)
+        VALUES (:category_id, :name, :unit, :unit_price, :is_active, :stock)'
     );
     $stmt->execute(paramsProduit($data));
     $id = (int) Flight::db()->lastInsertId();
@@ -178,9 +183,9 @@ Flight::route('POST /produits/@id:[0-9]+/modifier', function (string $id) {
 
     $stmt = Flight::db()->prepare(
         'UPDATE produits
-         SET category_id = :category_id, name = :name, unit = :unit,
-             unit_price = :unit_price, is_active = :is_active
-         WHERE id = :id'
+    SET category_id = :category_id, name = :name, unit = :unit,
+     unit_price = :unit_price, is_active = :is_active, stock = :stock
+    WHERE id = :id'
     );
     $stmt->execute(paramsProduit($data) + [':id' => (int) $id]);
 

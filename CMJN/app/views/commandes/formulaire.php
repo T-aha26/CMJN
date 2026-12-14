@@ -4,6 +4,23 @@
 <?= resumeErreurs($erreurs) ?>
 
 <form method="post" action="<?= e($action) ?>">
+    <?php if (!empty($submissionToken)): ?>
+    <input
+        type="hidden"
+        name="submission_token"
+        value="<?= e($submissionToken) ?>"
+    >
+<?php endif; ?>
+
+<div id="message-reseau" class="message message-attention" role="alert" hidden>
+    <strong>Connexion interrompue.</strong>
+    Votre commande n'a pas pu être confirmée. Vos informations sont conservées.
+    Cliquez sur « Réessayer » lorsque la connexion sera rétablie.
+</div>
+
+<button type="button" id="reessayer-commande" hidden>
+    Réessayer
+</button>
     <p>
         <label for="customer_id">Client *</label><br>
         <select id="customer_id" name="customer_id" required<?= attrErreur($erreurs, 'customer_id') ?>>
@@ -87,4 +104,76 @@ document.getElementById('ajouter-ligne').addEventListener('click', function () {
     });
     corps.appendChild(copie);
 });
+</script>
+<script>
+(function () {
+    const form = document.querySelector('form[action="/commandes"]');
+    if (!form) return;
+
+    const message = document.getElementById('message-reseau');
+    const retry = document.getElementById('reessayer-commande');
+    const submit = form.querySelector('button[type="submit"]');
+
+    let envoiEnCours = false;
+
+    function afficherErreur() {
+        message.hidden = false;
+        retry.hidden = false;
+        envoiEnCours = false;
+        submit.disabled = false;
+        submit.textContent = 'Enregistrer';
+    }
+
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+
+        if (envoiEnCours) return;
+
+        if (!navigator.onLine) {
+            afficherErreur();
+            return;
+        }
+
+        envoiEnCours = true;
+        message.hidden = true;
+        retry.hidden = true;
+        submit.disabled = true;
+        submit.textContent = 'Envoi en cours…';
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),
+                credentials: 'same-origin'
+            });
+
+            if (!response.ok) {
+                afficherErreur();
+                return;
+            }
+
+            window.location.assign(response.url);
+
+        } catch (error) {
+            afficherErreur();
+        }
+    });
+
+    retry.addEventListener('click', function () {
+        form.requestSubmit();
+    });
+
+    window.addEventListener('offline', afficherErreur);
+
+window.addEventListener('online', function () {
+    if (!message.hidden) {
+        message.textContent =
+            'Connexion rétablie. Cliquez sur « Réessayer » pour renvoyer votre commande.';
+    }
+});
+
+if (!navigator.onLine) {
+    afficherErreur();
+}
+})();
 </script>
